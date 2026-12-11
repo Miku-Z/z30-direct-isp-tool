@@ -37,7 +37,7 @@ RGB65_BLOCK_BYTES = 8 + 3 * RGB65_POINTS * 2 + 2         # 400 bytes
 RGB65_FILE_BYTES = YF4_HEADER_BYTES + 512                # 1024 bytes
 
 # Verified Z30 C 1.20 Standard Picture Control downstream ROM tables:
-# B16_0 (0x116C8164, 257-pt / 32767 -> 33-pt) late luma S-curve & A6_0 (0x116C869C / 4096 * 1.30).
+# B16_0 (0x116C8164, 257-pt / 32767 -> 33-pt) late luma S-curve & A6_0 (0x116C869C / 4096 * 1.55).
 Z30_STD_B16_33 = (
     0.00000, 0.00467, 0.01996, 0.04266, 0.07581, 0.11728, 0.16645, 0.22379, 0.28755,
     0.35426, 0.42073, 0.48531, 0.54707, 0.60497, 0.65804, 0.70595, 0.74850, 0.78619,
@@ -45,12 +45,14 @@ Z30_STD_B16_33 = (
     0.99069, 0.99939, 1.00000, 1.00000, 1.00000, 1.00000,
 )
 Z30_STD_A6_33 = (
-    0.1949, 0.5941, 0.9769, 1.3267, 1.6272, 1.8688, 2.0522, 2.1782, 2.2480,
-    2.2648, 2.2420, 2.1944, 2.1379, 2.0846, 2.0341, 1.9827, 1.9281, 1.8732,
-    1.8230, 1.7786, 1.7389, 1.7028, 1.6691, 1.6367, 1.6053, 1.5745, 1.5437,
-    1.5130, 1.4825, 1.4523, 1.4225, 1.3927, 1.3632,
+    0.2324, 0.7083, 1.1648, 1.5818, 1.9401, 2.2282, 2.4469, 2.5971, 2.6803,
+    2.7003, 2.6732, 2.6164, 2.5490, 2.4855, 2.4253, 2.3640, 2.2989, 2.2334,
+    2.1736, 2.1206, 2.0733, 2.0303, 1.9901, 1.9514, 1.9140, 1.8773, 1.8406,
+    1.8040, 1.7676, 1.7316, 1.6961, 1.6605, 1.6254,
 )
-Z30_STD_Y_SCALE = 1.04
+Z30_STD_Y_SCALE_IN = 1.04
+Z30_STD_Y_SCALE_OUT = 1.00
+Z30_STD_Y_SCALE = Z30_STD_Y_SCALE_OUT
 
 # EXPEED 6 32-sector HSL hardware quadrant indexing: CCW hue index h=0..31 -> hw sector k=0..31.
 HSL_HUE_TO_HW = (
@@ -59,7 +61,7 @@ HSL_HUE_TO_HW = (
      0,  1,  2,  3,  4,  5,  6,  7,   # Q2: 180..270 deg (Cb <  0, Cr <  0)
     15, 14, 13, 12, 11, 10,  9,  8,   # Q3: 270..360 deg (Cb >= 0, Cr <  0)
 )
-HSL_EF_GAIN = 1.25
+HSL_EF_GAIN = 1.35
 
 
 def parse_cube_text(text: str):
@@ -261,7 +263,7 @@ def b16_forward_rgb65_hsl(rgb_pre_lin, curve65, cmat_6, y2c_5, sectors_q8=None, 
     return np.clip(np.stack((y + 1.402 * cr, y - 0.344136 * cb - 0.714136 * cr, y + 1.772 * cb), axis=-1), 0.0, 1.0)
 
 
-def compile_grid65_to_rgb65_isp(grid65_u16: np.ndarray, y_scale: float = Z30_STD_Y_SCALE):
+def compile_grid65_to_rgb65_isp(grid65_u16: np.ndarray, y_scale: float = Z30_STD_Y_SCALE_OUT, y_scale_in: float = Z30_STD_Y_SCALE_IN):
     """Compile a 65^3 uint16 LUT into EXPEED 6 Direct-ISP RGB65 tables (MP01 + HS01 + 3x65 RG01)."""
     identity_hs = dict(flags=0, sectors=[(256, 0, 0, 0)] * HSL_SECTORS)
     cube65_f = grid65_u16.astype(np.float64) / 65535.0
@@ -276,13 +278,13 @@ def compile_grid65_to_rgb65_isp(grid65_u16: np.ndarray, y_scale: float = Z30_STD
     max_chroma = float(np.max(np.abs(cl17[..., 0] - cl17[..., 1]) + np.abs(cl17[..., 1] - cl17[..., 2])))
     is_bw = max_chroma < 0.04
 
-    s65 = np.interp(np.clip(u65 / y_scale, 0.0, 1.0), b16_x, b16_y)
+    s65 = np.interp(np.clip(u65 / y_scale_in, 0.0, 1.0), b16_x, b16_y)
     tgt_diag65 = trilinear_cube_numpy(cube65_f, np.stack((s65, s65, s65), axis=-1))
     yt65 = 0.299 * tgt_diag65[:, 0] + 0.587 * tgt_diag65[:, 1] + 0.114 * tgt_diag65[:, 2]
     y_pre65 = np.interp(np.clip(yt65, 0.0, 1.0), b16_y[:idx_max], b16_x[:idx_max]) * y_scale
     for k in range(RGB65_POINTS):
-        if u65[k] > 0.875 * y_scale:
-            y_pre65[k] = max(y_pre65[k], u65[k])
+        if u65[k] > 0.875 * y_scale_in:
+            y_pre65[k] = max(y_pre65[k], u65[k] * (y_scale / y_scale_in))
     if is_bw:
         c65_bw = np.maximum.accumulate(np.clip(y_pre65, 0.0, 1.0))
         q65 = [max(0, min(4095, int(round(float(v) * 4095.0)))) for v in c65_bw]
@@ -317,7 +319,7 @@ def compile_grid65_to_rgb65_isp(grid65_u16: np.ndarray, y_scale: float = Z30_STD
     rgb_pre = np.stack((R, G, B), axis=-1).reshape(-1, 3)
     rgb_pre_lin = np.power(rgb_pre, 2.2)
     id_c65 = np.tile(u65, (3, 1))
-    rgb_stock = b16_forward_rgb65_hsl(rgb_pre_lin, id_c65, [0.0] * 6, [1.0] * 5, None, y_scale=y_scale)
+    rgb_stock = b16_forward_rgb65_hsl(rgb_pre_lin, id_c65, [0.0] * 6, [1.0] * 5, None, y_scale=y_scale_in)
 
     chroma_pre = np.max(rgb_pre, axis=1) - np.min(rgb_pre, axis=1)
     valid = (chroma_pre < 0.01) | ((rgb_stock.min(axis=1) > 0.002) & (rgb_stock.max(axis=1) < 0.998))
@@ -328,10 +330,24 @@ def compile_grid65_to_rgb65_isp(grid65_u16: np.ndarray, y_scale: float = Z30_STD
     w = photo_weight(rgb_stock)
     sw = np.sqrt(w / np.mean(w))
 
-    s33 = np.interp(np.clip(u33 / y_scale, 0.0, 1.0), b16_x, b16_y)
+    # CIEDE2000 perceptual scaling weights (1/SL, 1/SC, 1/SH) anchored at target Lab so LM optimizes DE2000 directly.
+    def _de2000_weights(lab_ref):
+        Lr = lab_ref[:, 0]
+        Cr = np.sqrt(lab_ref[:, 1] ** 2 + lab_ref[:, 2] ** 2)
+        SL = 1.0 + 0.015 * (Lr - 50.0) ** 2 / np.sqrt(20.0 + (Lr - 50.0) ** 2)
+        SC = 1.0 + 0.045 * Cr
+        SH = 1.0 + 0.015 * Cr
+        cos_h = np.where(Cr > 1e-4, lab_ref[:, 1] / np.maximum(Cr, 1e-4), 1.0)
+        sin_h = np.where(Cr > 1e-4, lab_ref[:, 2] / np.maximum(Cr, 1e-4), 0.0)
+        return 1.0 / SL, 1.0 / SC, 1.0 / SH, cos_h, sin_h
+
+    wL, wC, wH, ch_r, sh_r = _de2000_weights(tgt_lab)
+
+    s33 = np.interp(np.clip(u33 / y_scale_in, 0.0, 1.0), b16_x, b16_y)
     neut_pre_lin = np.power(np.stack((u33, u33, u33), axis=-1), 2.2)
     neut_tgt = trilinear_cube_numpy(cube65_f, np.stack((s33, s33, s33), axis=-1))
     neut_tgt_lab = srgb_to_lab(neut_tgt)
+    nwL, nwC, nwH, nch_r, nsh_r = _de2000_weights(neut_tgt_lab)
 
     blk_y = float(0.299 * cube65_f[0, 0, 0, 0] + 0.587 * cube65_f[0, 0, 0, 1] + 0.114 * cube65_f[0, 0, 0, 2])
     blk_pre = float(np.interp(blk_y, b16_y[:idx_max], b16_x[:idx_max]) * y_scale)
@@ -346,14 +362,14 @@ def compile_grid65_to_rgb65_isp(grid65_u16: np.ndarray, y_scale: float = Z30_STD
 
     def project_clean(p):
         q = p.copy()
-        q[:6] = np.clip(q[:6], -0.35, 0.35)
+        q[:6] = np.clip(q[:6], -0.30, 0.30)
         t = np.clip(q[6:105].reshape(3, 33), 0.0, 1.0)
         for ch in range(3):
             t[ch, 0] = min(t[ch, 0], blk_pre + 0.015)
             t[ch] = np.maximum.accumulate(t[ch])
         q[6:105] = t.ravel()
-        q[105] = np.clip(q[105], 0.72, 1.05)
-        q[106:110] = np.clip(q[106:110], 0.72, 1.25)
+        q[105] = np.clip(q[105], 0.65, 1.05)
+        q[106:110] = np.clip(q[106:110], 0.60, 1.25)
         return q
 
     def solve_hs(p):
@@ -395,15 +411,15 @@ def compile_grid65_to_rgb65_isp(grid65_u16: np.ndarray, y_scale: float = Z30_STD
         A_ef = np.hstack([Phi * (HSL_EF_GAIN * cb * sw)[:, None], Phi * (HSL_EF_GAIN * cr * sw)[:, None]])
         H_ef = A_ef.T @ A_ef + np.block([[0.40 * S + 0.06 * I32, Z32], [Z32, 0.40 * S + 0.06 * I32]])
         sol_ef = np.linalg.solve(H_ef, A_ef.T @ ((yt - y) * sw))
-        e32 = np.clip(sol_ef[:HSL_SECTORS], -0.75, 0.75)
-        f32 = np.clip(sol_ef[HSL_SECTORS:], -0.75, 0.75)
+        e32 = np.clip(sol_ef[:HSL_SECTORS], -0.90, 0.90)
+        f32 = np.clip(sol_ef[HSL_SECTORS:], -0.90, 0.90)
         hw_s = [(256, 0, 0, 0)] * HSL_SECTORS
         for h in range(HSL_SECTORS):
             hw_s[HSL_HUE_TO_HW[h]] = (
                 max(64, min(512, int(round(float(a32[h]) * 256.0)))),
                 max(-256, min(256, int(round(float(b32[h]) * 256.0)))),
-                max(-192, min(192, int(round(float(e32[h]) * 256.0)))),
-                max(-192, min(192, int(round(float(f32[h]) * 256.0)))),
+                max(-230, min(230, int(round(float(e32[h]) * 256.0)))),
+                max(-230, min(230, int(round(float(f32[h]) * 256.0)))),
             )
         return hw_s
 
@@ -414,17 +430,31 @@ def compile_grid65_to_rgb65_isp(grid65_u16: np.ndarray, y_scale: float = Z30_STD
             y2c_v = p[105:110]
             rgb_p = b16_forward_rgb65_hsl(rgb_pre_lin, c65, list(p[:6]), list(y2c_v), sectors, y_scale=y_scale)
             pred = srgb_to_lab(rgb_p)
+            d = pred - tgt_lab
+            dL = d[:, 0] * wL
+            dC = (d[:, 1] * ch_r + d[:, 2] * sh_r) * wC
+            dH = (-d[:, 1] * sh_r + d[:, 2] * ch_r) * wH
             n_rgb = b16_forward_rgb65_hsl(neut_pre_lin, c65, list(p[:6]), list(y2c_v), sectors, y_scale=y_scale)
             n_pred = srgb_to_lab(n_rgb)
-            bend = (tones[:, 3:] - 2 * tones[:, 2:-1] + tones[:, 1:-2]).ravel() * 18.0
-            creg = p[:6] * 18.0
+            nd = n_pred - neut_tgt_lab
+            ndL = nd[:, 0] * nwL
+            ndC = (nd[:, 1] * nch_r + nd[:, 2] * nsh_r) * nwC
+            ndH = (-nd[:, 1] * nsh_r + nd[:, 2] * nch_r) * nwH
+            # Also lock pre-HS01 neutral axis so RG01 never relies on HS01 to cancel artificial green/cyan splits.
+            n0_rgb = b16_forward_rgb65_hsl(neut_pre_lin, c65, list(p[:6]), list(y2c_v), None, y_scale=y_scale)
+            n0_d = srgb_to_lab(n0_rgb) - neut_tgt_lab
+            n0_a = n0_d[:, 1] * 6.0
+            n0_b = n0_d[:, 2] * 6.0
+            bend = (tones[:, 3:] - 2 * tones[:, 2:-1] + tones[:, 1:-2]).ravel() * 16.0
+            creg = p[:6] * 22.0
             t_mean = tones.mean(axis=0, keepdims=True)
             s_toe = ((tones[:, :3] - t_mean[:, :3]) * 140.0).ravel()
             y2_diff = (y2c_v[1:] - y2c_v[:-1]) * 12.0
             y2_reg = (y2c_v - 1.0) * 8.0
             return np.concatenate((
-                ((pred - tgt_lab) * sw[:, None]).ravel(),
-                ((n_pred - neut_tgt_lab) * 9.0).ravel(),
+                (dL * sw), (dC * sw), (dH * sw),
+                (ndL * 11.0), (ndC * 11.0), (ndH * 11.0),
+                n0_a, n0_b,
                 bend, creg, s_toe, y2_diff, y2_reg,
             ))
 
@@ -460,11 +490,12 @@ def compile_grid65_to_rgb65_isp(grid65_u16: np.ndarray, y_scale: float = Z30_STD
     sec1 = solve_hs(p1)
     p2 = lm_fit(p1, sectors=sec1, iters=16)
     sec2 = solve_hs(p2)
-    p3 = lm_fit(p2, sectors=sec2, iters=12)
+    p3 = lm_fit(p2, sectors=sec2, iters=14)
     sec3 = solve_hs(p3)
+    p4 = lm_fit(p3, sectors=sec3, iters=10)
 
-    c65_final = params_to_c65(p3)
-    p_mp = np.concatenate([p3[:6], c65_final[:, ::4].ravel(), p3[105:110]])
+    c65_final = params_to_c65(p4)
+    p_mp = np.concatenate([p4[:6], c65_final[:, ::4].ravel(), p4[105:110]])
     mp_out = _mipu_quantize(p_mp)
     mp_out['flags'] = int(mp_out['flags']) | MIPU_FLAG_DIRECT_ISP | MIPU_FLAG_RGB65
     q65_all = []
