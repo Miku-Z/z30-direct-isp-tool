@@ -80,11 +80,10 @@ python convert.py film.cube -o output_yf4/LUT02.YF4 --title "FilmLook"
 
 | 配方 | CIE ΔE2000 均值 | CIE ΔE2000 中位数 | RGB MAE |
 | :--- | :---: | :---: | :---: |
-| `Hidamari_Haruka`（正常曝光 `DSC_8305`） | 2.45 | 2.00 | 0.0116 |
-| `Hidamari_Haruka`（暗光 `DSC_8307`） | 2.81 | 2.52 | 0.0170 |
-| `VitalityFilm_Pmango`（暗光 `DSC_8309`） | 3.29 | 3.22 | 0.0255 |
-| `Yuragi_Hinami`（极暗光 `DSC_8310`） | 5.20 | 3.44 | 0.0246 |
-| `Japanesque_Arashida`（极暗光 `DSC_8308`） | 5.42 | 5.50 | 0.0183 |
+| `Hidamari_Haruka`（`DSC_8305`，正常曝光） | 2.45 | 2.00 | 0.0116 |
+| `VitalityFilm_Pmango`（`DSC_8312`，正常曝光） | 4.92 | 4.28 | 0.0417 |
+| `Yuragi_Hinami`（`DSC_8311`，正常曝光） | 5.59 | 5.18 | 0.0331 |
+| `Japanesque_Arashida`（`DSC_8308`，暗光） | 5.42 | 5.50 | 0.0183 |
 
 ---
 
