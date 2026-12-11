@@ -1,49 +1,8 @@
 # Z30 Direct-ISP Converter
 
-将 **尼康云创（Nikon Imaging Cloud）灵活色彩 `.NP3`** 或任意 **3D `.cube` LUT**，离线编译为 **1,024 字节（1 KiB）Nikon Z30（EXPEED 6, C 1.20）纯硬件直出 `.YF4`** 文件的独立电脑端工具。
+将尼康云创 `.NP3`（Flexible Color）或 3D `.cube` 离线编译为 **1,024 字节** 的 Nikon Z30（EXPEED 6, C 1.20）硬件直出 `.YF4` 文件。
 
-> 配合支持 `param+0x64`（`RG01`）Direct-ISP 补丁的 WonderLantern Z30 固件，在 EXPEED 6 原厂 ISP 管线上以 **零 64 MiB 内存池占用、零 CPU 像素循环、零连拍延迟** 实现 **取景器 = 视频 = 照片 = RAW 预览** 完全一致的云创色彩直出。
-
----
-
-## 核心特性与实机实测表现
-
-- **65,536× 体积压缩**：每个滤镜仅 **1,024 字节**（传统 64 MiB 3D LUT 体积的 `1 / 65536`）；
-- **4 级 EXPEED 6 ISP 硬件全开**：
-  - `CMAT`（`+0x54`）：3×3 线性色彩矩阵
-  - `RGB65/129`（`+0x64`）：取景 65 点 / 拍照 129 点 12-bit 独立 RGB 曲线
-  - `HS01`（`+0x68`）：32 扇区 YCbCr 色相 / 饱和度 / 明度矩阵
-  - `Y2C_GAIN`（`+0x78`）：5 锚点亮度相关色度增益曲线
-- **精确建模原厂下游管线**：内置实测 Z30 C 1.20 `Standard` ROM 下游 `B16_0` 亮度 S 曲线与 `A6_0` 色度放大表，配备独立 33 点灰阶轴保真锁，杜绝暗部泛绿与高光偏暗；
-- **零手动切滤镜的批量 `.NP3` 工作流**：通过 0 MB NTFS 硬链接 + 字节级对齐的 NX Studio `.nksc` 侧车文件，一次 `Ctrl+A` → `Ctrl+E` 批量导出最多 16 套云创；
-- **极简依赖**：与原固件仓库完全解耦，仅依赖 `numpy`。
-
-### 真机同帧零位移实测（Nikon Z30 C 1.20 vs 官方 NX Studio）
-
-测试配方：`Hidamari_Haruka.NP3`（同一次快门 `DSC_8305.NEF` 机内 1 KiB 硬件直出 vs NX Studio 官方原版导出）：
-
-| 亮度区间 | 像素占比 | CIE ΔE2000 均值 | CIE ΔE2000 中位数 | 彩度比 `C_ratio` |
-| :--- | :---: | :---: | :---: | :---: |
-| **全图所有像素（含边缘纹理）** | 100% | **2.45** | **2.00** | `MAE = 0.0116`（< 3 灰阶） |
-| 极暗部 `0.00 - 0.15` | 15.2% | 4.71 | 4.39 | 0.958 |
-| 暗中灰 `0.15 - 0.35` | 41.0% | **2.37** | **2.01** | 1.105 |
-| 中间调 `0.35 - 0.65` | 42.2% | **1.97** | **1.82** | 1.074 |
-| 亮中灰 `0.65 - 0.85` | 1.5% | **1.41** | **1.29** | 1.004 |
-| 高光 `0.85 - 1.00` | 0.1% | **1.98** | **1.99** | 0.843 |
-
----
-
-## 工作原理
-
-```mermaid
-flowchart LR
-    A["多个 .NP3 云创配方"] -->|"第 1 次拖入 convert.bat"| B["NX_Batch_Job/<br/>0-MB 硬链接 .NEF + .nksc 侧车"]
-    B -->|"NX Studio<br/>Ctrl+A -> Ctrl+E 批量导出一次"| C["4,930 色块 16-bit TIFF"]
-    C -->|"第 2 次拖入 convert.bat"| D["对比预存 Standard 基准表<br/>(z30_std_v2_base.npz)"]
-    D --> E["25³ 平滑 3D LUT 重建<br/>+ 33 节点 RGB65/HS01 联合优化"]
-    F["任意第三方 .cube LUT"] -->|"直接拖入 convert.bat"| E
-    E --> G["1,024 B LUT01..16.YF4<br/>拷入 SD:\\Z30\\LUT\\"]
-```
+输出文件使用 EXPEED 6 MIPU 硬件管线（`CMAT` + `param+0x64` 65/129 点 RGB 曲线 + 32 扇区 `HS01` + `Y2C_GAIN`），配合支持 `RG01` Direct-ISP 补丁的固件在机内直接运行，不占用 64 MiB LUT 内存池。
 
 ---
 
@@ -51,100 +10,87 @@ flowchart LR
 
 ```text
 z30-direct-isp-tool/
-├── convert.py                    # 主命令行工具（.NP3 批量预绑 / .TIF / .cube）
-├── convert.bat                   # Windows 一键拖放脚本
-├── isp_compiler.py               # 独立 EXPEED 6 Direct-ISP RGB65 编译器核心
-├── requirements.txt              # 仅需 numpy>=1.24
-├── README.md
+├── input_np3/                  # 1. 待转换的 .NP3 放这里
+├── nx_export/                  # 2. 自动生成的待导出 .NEF；NX Studio 导出的 TIFF 也放这里
+├── input_cube/                 #    （可选）现成的 .cube 文件放这里
+├── output_yf4/                 # 3. 最终生成的 LUT01.YF4 ~ LUT16.YF4
+├── run.bat                     # Windows 双击入口
+├── convert.py                  # 命令行入口
+├── requirements.txt            # 仅依赖 numpy
+├── z30_isp/                    # 核心模块
+│   ├── compiler.py             # EXPEED 6 Direct-ISP 硬件参数求解与 .YF4 打包
+│   ├── hald.py                 # 16-bit TIFF 色卡读取、3D LUT 拟合与 ΔE2000 评估
+│   └── nx_sidecar.py           # NX Studio .nksc 侧车生成
 └── assets/
-    ├── Z30_HaldMaster_v2.NEF     # 零削顶 4,930 色块 Z30 标准母色卡（36.6 MB）
-    ├── z30_std_v2_base.npz       # 已缓存的 4,930 色块 Z30 Standard 基准库（146 KB）
-    └── z30_hald_v2_template.nksc # NX Studio 侧车模板
+    ├── Z30_HaldMaster_v2.NEF   # 4,930 色块 Z30 标准母色卡
+    ├── z30_std_v2_base.npz     # 预提取的 Z30 Standard 基准色块表
+    └── z30_hald_v2_template.nksc
 ```
 
 ---
 
-## 快速开始
+## 使用方法
 
-### 环境要求
-- Python 3.10+ 与 `numpy`（执行 `pip install -r requirements.txt`）
-- 转换 `.NP3` 时需安装官方免费软件 **Nikon NX Studio**（转换 `.cube` 则无需 NX Studio）
-- 相机端已刷入支持 `RGB65`（`param+0x64`）Direct-ISP 的 WonderLantern Z30 `WL.PATCH`，相机优化校准保持 **`标准 [SD]`**、动态 D-Lighting 关闭。
+### 依赖
+- Python 3.10+，`pip install -r requirements.txt`（仅需 `numpy`）
+- 转换 `.NP3` 需要本机安装 **Nikon NX Studio**（转换 `.cube` 不需要）
+- 相机端优化校准请设为 **`标准 [SD]`**，动态 D-Lighting 设为 **关闭**
 
----
+### 转换 `.NP3`（固定文件夹流程）
 
-### 场景 A：批量转换尼康云创 `.NP3`（推荐，一次最多 16 套）
+1. 把要转换的 `.NP3` 文件放进 `input_np3/`（建议文件名用英文或拼音，最多 16 个）；
+2. 双击 `run.bat`（或运行 `python convert.py`），工具会把母色卡复制进 `nx_export/` 并自动生成对应的 `.nksc` 侧车文件；
+3. 打开 **NX Studio**，进入 `nx_export/` → `Ctrl+A` 全选 → `Ctrl+E` 导出：
+   - 格式：`TIFF (16 位)`
+   - LZW 压缩：不勾选
+   - 保存位置：与原文件相同的文件夹（`nx_export/`）
+4. 导出完成后，再次双击 `run.bat`（或运行 `python convert.py`），自动在 `output_yf4/` 生成 `LUT01.YF4 ~ LUT16.YF4`；
+5. 将 `output_yf4/` 里的 `.YF4` 复制到相机 SD 卡的 `\Z30\LUT\` 目录。
 
-1. **准备 `.NP3` 文件夹**
-   新建一个文件夹（例如 `my_np3`），放入你想转换的 `.NP3` 文件。建议文件名使用**英文或拼音**（例如 `AirGreen.NP3`、`KodakGold.NP3`），该名称会自动写入 `.YF4` 头部并在相机菜单显示。
-2. **第一次拖放（0.1 秒自动挂好全部滤镜）**
-   将 `my_np3` 文件夹直接拖到 `convert.bat`（或桌面快捷方式）上。程序会在里面瞬间生成 **`NX_Batch_Job`** 文件夹，内部通过 0 MB NTFS 硬链接自动为每个 `.NP3` 绑定母色卡和 `.nksc` 侧车（**无需在 NX Studio 里手动导入或逐个切换 `.NP3`**）。
-3. **在 NX Studio 批量导出一次**
-   - 打开 **NX Studio**，进入 `my_np3\NX_Batch_Job`（此时每张色卡缩略图已自动套好各自滤镜，**不要修改任何参数**）；
-   - 按 **`Ctrl + A`** 全选 → 按 **`Ctrl + E`** 导出，确认以下设置：
-     - **文件格式**：`TIFF (16 位)`
-     - **LZW 压缩**：**不勾选**（无压缩）
-     - **保存位置**：`与原文件相同的文件夹`（即导回 `NX_Batch_Job`）
-     - **调整图像大小**：**不勾选**
-   - 点击 **导出**，等待全部色卡导出完成。
-4. **第二次拖放（自动编出 1 KB 卡包）**
-   将导出完成的 **`NX_Batch_Job`** 文件夹再次拖到 `convert.bat` 上。每张约 12 秒，窗口会实时打印 3D LUT 留出验证 `ΔE2000` 与 1 KiB 硬件拟合 `ΔE2000`，最终在 `NX_Batch_Job\Z30_1KB_ISP_OUT\` 生成：
-   ```text
-   LUT01.YF4  (1,024 B)
-   LUT02.YF4  (1,024 B)
-   ...
-   ```
-5. **拷入 SD 卡即用**
-   将生成的 `LUT01.YF4 ~ LUT16.YF4` 复制到相机 SD 卡的 **`\Z30\LUT\`** 目录即可（无需重刷固件）。
+### 转换 `.cube`
 
----
+把 `.cube` 文件放进 `input_cube/`，双击 `run.bat` 即可直接在 `output_yf4/` 生成对应的 1 KiB `.YF4`。
 
-### 场景 B：直接转换任意第三方 `.cube` 3D LUT
-
-将单个 `.cube` 文件或装有多个 `.cube` 的文件夹直接拖到 `convert.bat` 上，约 2.5 秒/个直出 1 KiB `.YF4`（无需打开 NX Studio）。
-
----
-
-## 命令行参考（`convert.py`）
+### 命令行参数
 
 ```powershell
-# 1. 为一批 .NP3 生成 NX Studio 批量导出任务
-python convert.py path\to\my_np3
+# 默认固定文件夹模式
+python convert.py
 
-# 2. 将导出的 TIFF 文件夹编译为指定起始槽位，并同时保留 33^3 .cube 备份
-python convert.py path\to\my_np3\NX_Batch_Job --slots --start-slot 5 --save-cube
+# 指定起始槽位号（例如从 LUT11.YF4 开始）
+python convert.py --start-slot 11
 
-# 3. 单个 .cube 编译为 1 KiB .YF4 并自定义机内标题
-python convert.py film.cube -o E:\Z30\LUT\LUT02.YF4 --title "FujiClassic"
-
-# 4. 单个 NX Studio 导出的 TIFF 编译为 1 KiB .YF4
-python convert.py AirGreen_.TIF -o LUT03.YF4 --title "AirGreen"
+# 单文件转换
+python convert.py film.cube -o output_yf4/LUT02.YF4 --title "FilmLook"
 ```
-
-### 常用参数
 
 | 参数 | 说明 |
 | :--- | :--- |
-| `-o, --output <路径>` | 单文件时指定输出 `.YF4` 路径；批量时指定输出目录 |
-| `--slots` | 自动按 `LUT01.YF4 .. LUT16.YF4` 命名，方便直接拷入 SD 卡 |
-| `--start-slot <1..16>` | 配合 `--slots` 指定起始槽位号（默认 `1`） |
-| `--title <ASCII>` | 单文件模式下自定义机内 HUD/菜单显示的英文名称（≤31 字符） |
-| `--title-prefix <前缀>` | 批量模式下给所有机内名称统一加前缀（例如 `ISP_`） |
-| `--save-cube` | 编译 `.TIF` 时同时保存一份中间 33³ `.cube`（可供剪映/达芬奇/PS 使用） |
-| `--hald-nef <路径>` | 自定义母色卡 `Z30_HaldMaster_v2.NEF` 路径（默认 `assets/`） |
-| `--base-tif <路径>` | 用新的标准导出图刷新 `assets/z30_std_v2_base.npz` 基准缓存 |
+| `-o, --output <路径>` | 指定输出文件或输出目录 |
+| `--slots` | 显式传路径时按 `LUT01..16.YF4` 命名 |
+| `--start-slot <1..16>` | 起始槽位号（默认 `1`） |
+| `--title <ASCII>` | 单文件模式自定义机内标题（≤31 字符） |
+| `--save-cube` | 编译 `.TIF` 时同时保存中间 `33³` `.cube` 文件 |
 
 ---
 
-## 常见问题（FAQ）
+## 真机实测（Nikon Z30 C 1.20 vs NX Studio）
 
-- **Q：为什么转换 `.NP3` 还要经过一次 NX Studio？**
-  尼康灵活色彩 `.NP3` 中的 8 色混色（Color Blender）与三段调色算法为尼康闭源实现，内置在 NX Studio 引擎（`Rome2.dll`）内。用母色卡经 NX Studio 批量渲染一次，既免去了手动逐个切换滤镜，又能拿到与官方 1:1 一致的色彩真值（真机实测 `ΔE = 2.00`）。
-- **Q：提示 `compressed TIFF not supported` 怎么办？**
-  在 NX Studio 导出窗口取消勾选 **LZW 压缩**，并选择 **TIFF (16 位)** 重新导出即可。
-- **Q：提示 `Could not locate Z30_HaldMaster_v2 white alignment frame` 怎么办？**
-  请确认导出的是 `Z30_HaldMaster_v2.NEF` 且在 NX Studio 中未做裁剪、旋转或缩放。
-- **Q：相机里应该设什么优化校准？**
-  工具的硬件模型针对 Z30 默认 **`标准 [SD]`** 优化校准标定，机内使用 1 KiB Direct-ISP 时请保持优化校准为 **`标准 [SD]`**、动态 D-Lighting 设为 **关闭**。
-- **Q：换台电脑使用需要带哪些文件？**
-  带走整个 `z30-direct-isp-tool` 目录（注意包含 `assets/Z30_HaldMaster_v2.NEF`），新电脑安装 `numpy` 后即可直接运行。
+同次快门 `RAW+JPEG` 零位移对比（机内 1 KiB Direct-ISP JPG vs 同帧 NEF 经 NX Studio 官方导出 16-bit TIFF）：
+
+| 配方 | CIE ΔE2000 均值 | CIE ΔE2000 中位数 | RGB MAE |
+| :--- | :---: | :---: | :---: |
+| `Hidamari_Haruka`（正常曝光 `DSC_8305`） | 2.45 | 2.00 | 0.0116 |
+| `Hidamari_Haruka`（暗光 `DSC_8307`） | 2.81 | 2.52 | 0.0170 |
+| `VitalityFilm_Pmango`（暗光 `DSC_8309`） | 3.29 | 3.22 | 0.0255 |
+| `Yuragi_Hinami`（极暗光 `DSC_8310`） | 5.20 | 3.44 | 0.0246 |
+| `Japanesque_Arashida`（极暗光 `DSC_8308`） | 5.42 | 5.50 | 0.0183 |
+
+---
+
+## 参考项目
+
+本项目基于以下开源项目的研究成果实现：
+
+- **[WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30)**：Nikon Z30 EXPEED 6 MIPU 寄存器分析、`MP01`/`HS01`/`.YF4` 文件结构及机内 `Photo LUT` 槽位架构。
+- **[JKWTCN/z7ii-extensions](https://github.com/JKWTCN/z7ii-extensions)**：EXPEED 6 `param+0x64`（65/129 点 RGB 曲线）接口发现与尼康灵活色彩 `.NP3` 硬件适配思路。
