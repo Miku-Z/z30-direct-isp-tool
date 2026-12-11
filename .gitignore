@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pydeps/
+NX_Batch_Job/
+Z30_1KB_ISP_OUT/
+*.TIF
+*.tif
+*.YF4
+*.yf4
