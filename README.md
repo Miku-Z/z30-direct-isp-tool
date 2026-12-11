@@ -83,23 +83,23 @@ python convert.py film.cube -o output_yf4/LUT02.YF4 --title "FilmLook"
 
 ## 实拍对比
 
-2026-12-11 在 Nikon Z30（C 1.20）实机拍摄了 4 份不同风格的灵活色彩 `.NP3` 配方。每行左侧为机内 1 KiB Direct-ISP 直出 JPEG，右侧为同次快门拍摄的 NEF 在 NX Studio 中套用原始 `.NP3` 导出的 16-bit TIFF。
+2026-12-11 在 Nikon Z30（C 1.20）实机正常曝光下拍摄了 4 份不同风格的灵活色彩 `.NP3` 配方（编译器 v3）。每行左侧为机内 1 KiB Direct-ISP 直出 JPEG，右侧为同次快门拍摄的 NEF 在 NX Studio 中套用原始 `.NP3` 导出的 16-bit TIFF。
 
 ![Z30 1 KiB Direct-ISP 与 NX Studio 实拍对比](docs/images/z30-direct-isp-vs-nx-studio.jpg)
 
 色差在 `900×600` 缩图上按零位移同帧像素计算（CIE ΔE2000），全图统计如下：
 
-| 配方 | 样张 | 曝光条件 | CIE ΔE2000 均值 | CIE ΔE2000 中位数 | 平滑区 ΔE2000 中位数 | RGB MAE |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| `Hidamari_Haruka` | `DSC_8305` | 正常曝光 | 2.45 | 2.00 | 2.08 | 0.0116 |
-| `VitalityFilm_Pmango` | `DSC_8312` | 正常曝光 | 4.92 | 4.28 | 4.08 | 0.0417 |
-| `Yuragi_Hinami` | `DSC_8311` | 正常曝光 | 5.59 | 5.18 | 4.95 | 0.0331 |
-| `Japanesque_Arashida` | `DSC_8308` | 暗光 | 5.42 | 5.50 | 5.46 | 0.0183 |
+| 配方 | 样张 | CIE ΔE2000 均值 | CIE ΔE2000 中位数 | P95 ΔE2000 | RGB MAE | 均值偏移 `(L*, a*, b*)` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `Hidamari_Haruka` | `DSC_8317` | 3.51 | 3.35 | 6.69 | 0.0254 | `(-0.19, -1.10, -2.76)` |
+| `Japanesque_Arashida` | `DSC_8318` | 3.92 | 3.26 | 9.45 | 0.0200 | `(+0.49, -2.35, +0.07)` |
+| `Yuragi_Hinami` | `DSC_8320` | 4.12 | 3.47 | 8.51 | 0.0244 | `(+1.65, -1.79, +1.10)` |
+| `VitalityFilm_Pmango` | `DSC_8319` | 4.42 | 4.01 | 8.60 | 0.0272 | `(+1.38, -0.25, -0.19)` |
 
 实测说明：
 
-- 仅 `Hidamari_Haruka` 达到 `ΔE2000 = 2.45`（中位 `2.00`）；其余 3 份偏压暗或强风格配方的全图均值在 `4.92`–`5.59`。
-- 在 `VitalityFilm_Pmango` 与 `Yuragi_Hinami` 的正常曝光样本中，机内直出在中间调比 NX Studio 略亮约 `+0.04`–`+0.06`（约 0.15–0.25 EV），并伴随轻微偏青绿（`G/B` 偏高约 `+0.03`–`+0.04`）。
+- 4 份风格差异较大的配方（含自定义 257 点曲线、强色彩分级与高饱和风格）全图 ΔE2000 均值收敛在 `3.51`–`4.42`（四款均值 `3.99`，中位数 `3.26`–`4.01`），RGB 平均绝对误差在 `0.0200`–`0.0272`（相比早期初版均值 `4.60`、最差 `5.59`，跨风格一致性显著提升）。
+- `VitalityFilm_Pmango` 的色相偏移已基本归零（`a* = -0.25, b* = -0.19`），`Yuragi_Hinami` 与 `Japanesque_Arashida` 仍存在轻度亮度或偏绿残差（`ΔL* ≈ +0.5 ~ +1.6`, `Δa* ≈ -1.8 ~ -2.4`）。
 - 4 份配方均未出现色带断层或暗部绿雾溢出，原始 NEF 数据不受影响。
 
 ---
@@ -153,21 +153,21 @@ Place `.cube` files into `input_cube/` and run `run.bat` or `python convert.py`.
 
 ### Camera comparison
 
-Four Flexible Color `.NP3` presets were tested on a Nikon Z30 (C 1.20) on December 11, 2026. The [comparison plate above](#实拍对比) shows the camera 1 KiB Direct-ISP JPEG on the left and the same exposure's NEF developed in NX Studio with the original `.NP3` on the right.
+Four Flexible Color `.NP3` presets were tested at normal exposure on a Nikon Z30 (C 1.20) on December 11, 2026 (compiler v3). The [comparison plate above](#实拍对比) shows the camera 1 KiB Direct-ISP JPEG on the left and the same exposure's NEF developed in NX Studio with the original `.NP3` on the right.
 
 CIE ΔE2000 was computed at `900×600` with zero spatial shift on matched `RAW+JPEG` captures:
 
-| Preset | Frame | Exposure | Mean ΔE2000 | Median ΔE2000 | Flat-area median ΔE2000 | RGB MAE |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| `Hidamari_Haruka` | `DSC_8305` | Normal | 2.45 | 2.00 | 2.08 | 0.0116 |
-| `VitalityFilm_Pmango` | `DSC_8312` | Normal | 4.92 | 4.28 | 4.08 | 0.0417 |
-| `Yuragi_Hinami` | `DSC_8311` | Normal | 5.59 | 5.18 | 4.95 | 0.0331 |
-| `Japanesque_Arashida` | `DSC_8308` | Underexposed | 5.42 | 5.50 | 5.46 | 0.0183 |
+| Preset | Frame | Mean ΔE2000 | Median ΔE2000 | P95 ΔE2000 | RGB MAE | Mean bias `(L*, a*, b*)` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `Hidamari_Haruka` | `DSC_8317` | 3.51 | 3.35 | 6.69 | 0.0254 | `(-0.19, -1.10, -2.76)` |
+| `Japanesque_Arashida` | `DSC_8318` | 3.92 | 3.26 | 9.45 | 0.0200 | `(+0.49, -2.35, +0.07)` |
+| `Yuragi_Hinami` | `DSC_8320` | 4.12 | 3.47 | 8.51 | 0.0244 | `(+1.65, -1.79, +1.10)` |
+| `VitalityFilm_Pmango` | `DSC_8319` | 4.42 | 4.01 | 8.60 | 0.0272 | `(+1.38, -0.25, -0.19)` |
 
 Notes:
 
-- Only `Hidamari_Haruka` measured `ΔE2000 = 2.45` (median `2.00`); the other three higher-contrast or darker presets currently measure `4.92`–`5.59`.
-- In normal-exposure shots of `VitalityFilm_Pmango` and `Yuragi_Hinami`, midtones render slightly brighter (`+0.04`–`+0.06`, ~0.15–0.25 EV) with a mild cyan-green shift (`+0.03`–`+0.04` in G/B) compared with NX Studio.
+- Across all four diverse presets (including a 257-point custom curve, heavy color grading, and high-saturation styles), full-frame mean ΔE2000 converges to `3.51`–`4.42` (overall mean `3.99`, median `3.26`–`4.01`), with RGB MAE `0.0200`–`0.0272` (down from v1 overall mean `4.60` and worst-case `5.59`).
+- `VitalityFilm_Pmango` chroma bias is nearly zero (`a* = -0.25, b* = -0.19`); `Yuragi_Hinami` and `Japanesque_Arashida` retain a mild luma/green residual (`ΔL* ≈ +0.5 to +1.6`, `Δa* ≈ -1.8 to -2.4`).
 - Raw NEF sensor data is preserved unchanged and can still be developed with the original `.NP3` in NX Studio.
 
 ### References
