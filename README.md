@@ -156,6 +156,10 @@ $$\mathbf{c}_{\text{std}} \xrightarrow{\;\mathrm{BT.601}\;} (Y_p, C_{bp}, C_{rp}
 
 ![Z30 1 KiB Direct-ISP v5 与 NX Studio 实拍对比](docs/images/z30-direct-isp-vs-nx-studio.jpg)
 
+同源 RAW（`DSC_8343.NEF`）下 **v4 实拍 → v5 实拍 → NX Studio 原厂** 三栏演进对比（直观对比偏亮与偏绿修复效果）：
+
+![Z30 Direct-ISP v4 与 v5 及 NX Studio 三栏演进对比](docs/images/z30-direct-isp-v4-vs-v5-vs-nx.jpg)
+
 在 `1392×928`（4×4 无位移盒滤波，全图 32 万采样像素）上的 CIE ΔE2000 实测统计如下：
 
 | 配方 | 样张 | `v3` 实拍均值 | `v4` 实拍均值 | `v5` 离线预测 | **`v5` 实拍均值** | **`v5` 中位数** | `v5` P95 | RGB MAE | 均值偏移 `(L*, a*, b*)` |

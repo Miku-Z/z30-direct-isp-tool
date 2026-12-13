@@ -8,6 +8,8 @@
 
 ## 总览：各版本真机实拍 $\Delta E_{2000}$ 演进
 
+![Z30 Direct-ISP v4 与 v5 及 NX Studio 三栏对比](docs/images/z30-direct-isp-v4-vs-v5-vs-nx.jpg)
+
 | 版本 | 日期 | 对应 Commit / Tag | `Hidamari` | `Japanesque` | `Yuragi` | `Vitality` | **4 预设均值** | 关键节点 |
 | :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **v1** | 2026-12-11 | `00426d6` (`v1.0`) | 2.45 | 5.42 | 5.59 | 4.92 | **4.60** | 首次打通 1 KiB 四级 Direct-ISP 管线，但跨风格一致性差 |
