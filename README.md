@@ -4,7 +4,9 @@
 
 离线将尼康灵活色彩 `.NP3`（Flexible Color）或 3D `.cube` 编译为 **1,024 字节** 的 Nikon Z30（EXPEED 6, C 1.20）硬件直出 `.YF4` 文件。
 
-生成的文件包含 EXPEED 6 MIPU 寄存器表（`CMAT` 3×3 色彩矩阵、`param+0x64` 65/129 点 RGB 曲线、32 扇区 `HS01` 色度矩阵和 `Y2C_GAIN` 亮度色度增益），配合支持 `RG01` Direct-ISP 补丁的 WonderLantern Z30 固件加载到 `Photo LUT` 槽位（`\Z30\LUT\LUT01.YF4`–`LUT16.YF4`），不占用 64 MiB 查表内存池。
+生成的文件包含 EXPEED 6 MIPU 四级寄存器表（`CMAT` 3×3 色彩矩阵、`param+0x64` 65/129 点 RGB 曲线、32 扇区 `HS01` 色度矩阵和 `Y2C_GAIN` 亮度色度增益），**已原生合入 [WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30/pull/71) 官方主干（PR #71）**。使用最新官方固件即可直接加载到 `Photo LUT` 槽位（`\Z30\LUT\LUT01.YF4`–`LUT16.YF4`），取景、视频与静图均由机内原厂 ISP 直接渲染，不占用 64 MiB 查表内存池。
+
+> **与上游内置 `.NP3` 转换器的区别**：`wonder-lantern-z30` 官方 GUI 内置的 `np3_basis` 采用免 NX Studio 的 60 基向量线性叠加（零依赖、仅使用 `RG01 + HS01`），适合快捷直转；本工具采用 **NX Studio 原厂 4,930 色块真值采样 + 四级硬件（`CMAT + RG01 + HS01 + Y2C`）非线性联合优化**，产出的 1 KiB `.YF4` 与官方固件字节级通用，适合对强风格 `.NP3` 或 3D `.cube` 追求更高还原精度。
 
 ---
 
@@ -39,8 +41,8 @@ z30-direct-isp-tool/
 ### 前置条件
 
 - Python 3.10+，执行 `pip install -r requirements.txt` 安装 `numpy`。
-- 转换 `.NP3` 需要本机安装 **Nikon NX Studio**；转换 `.cube` 不需要。
-- 相机端将优化校准设为 **标准（Standard）**，动态 D-Lighting 设为 **关闭**。
+- 转换 `.NP3` 需要本机安装 **Nikon NX Studio**，并从 [GitHub Releases](https://github.com/Miku-Z/z30-direct-isp-tool/releases) 下载母色卡 `Z30_HaldMaster_v2.NEF` 放到 `assets/Z30_HaldMaster_v2.NEF`；转换 `.cube` 不需要。
+- 相机端刷入包含 [PR #71](https://github.com/WonderLantern/wonder-lantern-z30/pull/71) 的最新版 WonderLantern Z30 固件，优化校准设为 **标准（Standard）**，动态 D-Lighting 设为 **关闭**。
 
 ### 转换 `.NP3`
 
@@ -129,13 +131,15 @@ python convert.py film.cube -o output_yf4/LUT02.YF4 --title "FilmLook"
 
 Offline converter that compiles Nikon Flexible Color `.NP3` presets or 3D `.cube` LUTs into **1,024-byte** Direct-ISP `.YF4` files for Nikon Z30 (EXPEED 6, firmware C 1.20).
 
-Each output file stores EXPEED 6 MIPU hardware tables (`CMAT` 3×3 matrix, `param+0x64` 65/129-point RGB curves, 32-sector `HS01` chroma matrix, and `Y2C_GAIN` luminance-dependent chroma curve). Used with a WonderLantern Z30 firmware build that supports `RG01` Direct-ISP slots (`\Z30\LUT\LUT01.YF4`–`LUT16.YF4`), it runs directly on the camera ISP without leasing the 64 MiB LUT memory pool.
+Each output file stores all four EXPEED 6 MIPU hardware stages (`CMAT` 3×3 matrix, `param+0x64` 65/129-point RGB curves, 32-sector `HS01` chroma matrix, and `Y2C_GAIN` luminance-dependent chroma curve). **1 KiB Direct-ISP support has been merged into upstream [WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30/pull/71) (`main`, PR #71)**—copy generated `.YF4` files to `\Z30\LUT\LUT01.YF4`–`LUT16.YF4` on any recent official build to run directly on the camera ISP without leasing the 64 MiB LUT memory pool.
+
+> **Comparison with upstream's built-in `.NP3` importer**: `wonder-lantern-z30`'s built-in `np3_basis` uses a zero-dependency 60-control linear basis (`RG01 + HS01`, no NX Studio needed) for fast one-click conversion. This tool uses **NX Studio 4,930-patch ground-truth sampling + full 4-stage (`CMAT + RG01 + HS01 + Y2C`) nonlinear joint optimization** and outputs the exact same 1 KiB `.YF4` format for higher accuracy on strongly stylized `.NP3` recipes and arbitrary 3D `.cube` LUTs.
 
 ### Requirements
 
 - Python 3.10+ with `numpy` (`pip install -r requirements.txt`).
-- **Nikon NX Studio** installed locally when converting `.NP3` files (not needed for `.cube` files).
-- Camera Picture Control set to **Standard**, Active D-Lighting set to **Off**.
+- When converting `.NP3` files: **Nikon NX Studio** installed locally, plus `Z30_HaldMaster_v2.NEF` downloaded from [GitHub Releases](https://github.com/Miku-Z/z30-direct-isp-tool/releases) and placed at `assets/Z30_HaldMaster_v2.NEF` (not needed for `.cube` files).
+- Camera running a WonderLantern Z30 build with [PR #71](https://github.com/WonderLantern/wonder-lantern-z30/pull/71), Picture Control set to **Standard**, Active D-Lighting set to **Off**.
 
 ### Workflow
 
