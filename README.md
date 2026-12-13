@@ -191,12 +191,22 @@ $$\mathbf{c}_{\text{std}} \xrightarrow{\;\mathrm{BT.601}\;} (Y_p, C_{bp}, C_{rp}
 
 ---
 
-## 参考项目
+## 参考项目与依赖
 
-本项目基于以下开源项目的研究成果实现：
+本项目基于以下开源项目与社区研究成果实现：
 
-- **[WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30)**：Nikon Z30 EXPEED 6 MIPU 寄存器分析、`MP01`/`HS01`/`.YF4` 文件结构及机内 `Photo LUT` 槽位框架。
+- **[WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30)**（MIT）：Nikon Z30 EXPEED 6 MIPU 寄存器分析、`MP01`/`HS01`/`.YF4` 文件结构及机内 `Photo LUT` 槽位框架。
 - **[JKWTCN/z7ii-extensions](https://github.com/JKWTCN/z7ii-extensions)**：EXPEED 6 `param+0x64`（65/129 点 RGB 曲线）接口发现与尼康灵活色彩 `.NP3` 硬件适配思路。
+- **[NumPy](https://github.com/numpy/numpy)**（BSD-3-Clause）：本工具唯一的第三方 Python 数值计算依赖。
+- **[ssssota/nikon-flexible-color-picture-control](https://github.com/ssssota/nikon-flexible-color-picture-control)** / **[Pinksert/Nikon-Picture-Control-NCP-Analysis](https://github.com/Pinksert/Nikon-Picture-Control-NCP-Analysis)**：用于分析 `.NP3` 内部标签字段（如 `clarity`、`fc_highlights`、`fc_shadows`）以定位 2D 空间算子边界（未引入其代码）。
+
+---
+
+## 开源协议
+
+本项目采用 **[MIT License](LICENSE)** 开源（与上游 [WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30) 一致，详见 [LICENSE](LICENSE)）。
+
+> 本项目为独立开源工具，与尼康公司（Nikon Corporation）无任何关联；Nikon、EXPEED、NX Studio 等名称均为尼康公司注册商标。
 
 ---
 
@@ -252,7 +262,13 @@ Four Flexible Color `.NP3` presets were evaluated on a Nikon Z30 (C 1.20) on Dec
 | `VitalityFilm_Pmango` | `DSC_8349` | 4.42 | 5.07 | 3.79 | **3.92** | **3.40** | 7.75 | 0.0282 | `(+1.83, +1.98, -1.82)` |
 | **4-preset mean** | — | **3.99** | **4.45** | **3.14** | **3.24** | **2.95** | **6.35** | **0.0228** | `(+1.52, -0.46, -0.59)` |
 
-### References
+### References & Dependencies
 
-- **[WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30)**: EXPEED 6 MIPU register research on Nikon Z30, `MP01`/`HS01`/`.YF4` binary format, and `Photo LUT` slot infrastructure.
+- **[WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30)** (MIT): EXPEED 6 MIPU register research on Nikon Z30, `MP01`/`HS01`/`.YF4` binary format, and `Photo LUT` slot infrastructure.
 - **[JKWTCN/z7ii-extensions](https://github.com/JKWTCN/z7ii-extensions)**: Discovery of the EXPEED 6 `param+0x64` (65/129-point RGB curve) interface and Flexible Color `.NP3` hardware adaptation concepts.
+- **[NumPy](https://github.com/numpy/numpy)** (BSD-3-Clause): Sole third-party Python runtime dependency.
+- **[ssssota/nikon-flexible-color-picture-control](https://github.com/ssssota/nikon-flexible-color-picture-control)** / **[Pinksert/Nikon-Picture-Control-NCP-Analysis](https://github.com/Pinksert/Nikon-Picture-Control-NCP-Analysis)**: Referenced for inspecting `.NP3` tag fields (`clarity`, `fc_highlights`, `fc_shadows`) during error analysis (no code imported).
+
+### License
+
+Released under the **[MIT License](LICENSE)** (matching upstream [WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30)). This project is unaffiliated with Nikon Corporation.
