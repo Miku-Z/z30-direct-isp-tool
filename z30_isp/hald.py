@@ -7,6 +7,22 @@ from . import compiler as ic
 
 COLS, ROWS = 85, 58
 
+# Scalar luma-only Z30 in-camera Standard -> NX Studio Standard base alignment (17 knots in [0, 1]).
+# Learned strictly from neutral grey pixels (max-min < 0.06) of a reference Z30 NEF vs NX Studio Standard TIFF.
+Z30_CAM_TO_NX_Y17 = (
+    0.00000, 0.05199, 0.12577, 0.18799, 0.24382, 0.30397, 0.36603, 0.42708, 0.49256,
+    0.55785, 0.61502, 0.67384, 0.73593, 0.80353, 0.86603, 0.93750, 1.00000,
+)
+
+
+def apply_scalar_cam2nx(rgb: np.ndarray) -> np.ndarray:
+    """Apply scalar luma-only Z30 camera Standard -> NX Studio Standard base curve (zero hue shift)."""
+    knots = np.linspace(0.0, 1.0, len(Z30_CAM_TO_NX_Y17))
+    y_map = np.asarray(Z30_CAM_TO_NX_Y17, dtype=np.float64)
+    y_in = np.maximum(1e-5, 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2])
+    y_out = np.interp(np.clip(y_in, 0.0, 1.0), knots, y_map)
+    return np.clip(rgb * (y_out / y_in)[..., None], 0.0, 1.0)
+
 
 def read_tiff_rgb(path: Path) -> np.ndarray:
     """Read uncompressed 8-bit or 16-bit RGB TIFF into float64 [0, 1] (H, W, 3)."""
@@ -219,28 +235,37 @@ def load_or_build_base(base_npz: Path, base_tif: Path | None):
     return d['X'], d['sp_std']
 
 
-def tiff_to_cube_text(src_tif: Path, title: str, base_cache):
+def tiff_to_cube_text(src_tif: Path, title: str, base_cache, apply_cam2nx: bool = True):
     """Extract Hald patches from an NX Studio TIFF and fit a 33^3 .cube string."""
     X_base, std_base = base_cache
     tgt_img = read_tiff_rgb(src_tif)
     Y_tgt, std_tgt = extract_hald_patches(tgt_img)
-    good = (std_base < 0.01) & (std_tgt < 0.01)
-    Xg, Yg = X_base[good], Y_tgt[good]
+
+    # Drop clipped black/white patches and bottom-row extra17 (4913..4929) which sits adjacent
+    # to the pure-white alignment frame and picks up spatial halo under negative Clarity.
+    unclip = (
+        (std_base < 0.01) & (std_tgt < 0.01)
+        & (X_base.min(axis=1) > 0.004) & (X_base.max(axis=1) < 0.996)
+    )
+    unclip[0] = True
+    unclip[4912] = True
+    unclip[4913:] = False
+    Xg, Yg = X_base[unclip], Y_tgt[unclip]
 
     rng = np.random.default_rng(42)
     perm = rng.permutation(len(Xg))
     vn = len(Xg) // 10
-    L_cv, _ = fit_3d_lattice_cg(Xg[perm[vn:]], Yg[perm[vn:]], N=25, max_iter=600)
+    L_cv, _ = fit_3d_lattice_cg(Xg[perm[vn:]], Yg[perm[vn:]], N=21, max_iter=500)
     de_cv = delta_e2000(ic.srgb_to_lab(eval_lattice(L_cv, Xg[perm[:vn]])), ic.srgb_to_lab(Yg[perm[:vn]]))
     holdout_str = f'mean {de_cv.mean():.2f}, med {np.median(de_cv):.2f}'
 
-    X_all = np.vstack([Xg, np.repeat(X_base[4913:], 6, axis=0)])
-    Y_all = np.vstack([Yg, np.repeat(Y_tgt[4913:], 6, axis=0)])
-    L25, _ = fit_3d_lattice_cg(X_all, Y_all, N=25, max_iter=900)
+    L21, _ = fit_3d_lattice_cg(Xg, Yg, N=21, max_iter=600)
 
     xs33 = np.linspace(0.0, 1.0, 33)
     B33, G33, R33 = np.meshgrid(xs33, xs33, xs33, indexing='ij')
-    L33 = eval_lattice(L25, np.stack((R33, G33, B33), axis=-1).reshape(-1, 3)).reshape(33, 33, 33, 3)
+    pts33 = np.stack((R33, G33, B33), axis=-1).reshape(-1, 3)
+    eval_pts = apply_scalar_cam2nx(pts33) if apply_cam2nx else pts33
+    L33 = eval_lattice(L21, eval_pts).reshape(33, 33, 33, 3)
 
     lines = [
         f'TITLE "{title}"',
@@ -255,25 +280,25 @@ def tiff_to_cube_text(src_tif: Path, title: str, base_cache):
 
 def evaluate_1kb_fit(yf4_path: Path, cube33: np.ndarray):
     raw = yf4_path.read_bytes()
-    o_mp, o_hs, o_rg = raw.index(b'MP01'), raw.index(b'HS01'), raw.index(b'RG01')
+    o_mp, o_hs, o_rg = ic.MIPU_BLOCK_OFFSET, ic.HSL_BLOCK_OFFSET, ic.YF4_HEADER_BYTES
+    if raw[o_mp:o_mp + 4] != b'MP01' or raw[o_rg:o_rg + 4] != b'RG01':
+        raise ValueError(f'{yf4_path.name}: invalid Direct-ISP block headers')
     cm = struct.unpack_from('<9h', raw, o_mp + 8)
     cmat_6 = [cm[1] / 1024.0, cm[2] / 1024.0, cm[3] / 1024.0,
               cm[5] / 1024.0, cm[6] / 1024.0, cm[7] / 1024.0]
     y2c_5 = [v / 1024.0 for v in struct.unpack_from('<5H', raw, o_mp + 130)]
+    hs_flags = struct.unpack_from('<2I', raw, o_hs)[1] if raw[o_hs:o_hs + 4] == b'HS01' else 0
     sv = struct.unpack_from('<128h', raw, o_hs + 8)
-    hs_flags = struct.unpack_from('<2I', raw, o_hs)[1]
     sectors = [sv[i * 4:(i + 1) * 4] for i in range(32)] if (hs_flags & ic.HSL_FLAG_VALID) else None
     c65 = np.stack([
         np.array(struct.unpack_from('<65H', raw, o_rg + 8 + ch * 130), dtype=np.float64) / 4095.0
         for ch in range(3)
     ], axis=0)
 
-    u_s = np.linspace(0.0, 0.95, 13)
+    u_s = np.linspace(0.015, 0.985, 13)
     B, G, R = np.meshgrid(u_s, u_s, u_s, indexing='ij')
-    pre = np.stack((R, G, B), axis=-1).reshape(-1, 3)
-    pre_lin = np.power(pre, 2.2)
-    id65 = np.tile(np.linspace(0.0, 1.0, 65), (3, 1))
-    st = ic.b16_forward_rgb65_hsl(pre_lin, id65, [0.0] * 6, [1.0] * 5, None)
+    st = np.stack((R, G, B), axis=-1).reshape(-1, 3)
+    pre_lin = ic.invert_stock_to_pre_lin(st)
     tgt = ic.trilinear_cube_numpy(cube33, st)
     pred = ic.b16_forward_rgb65_hsl(pre_lin, c65, cmat_6, y2c_5, sectors)
     w = ic.photo_weight(st)
