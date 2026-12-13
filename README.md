@@ -1,6 +1,6 @@
 # Z30 Direct-ISP Converter
 
-简体中文 | [English](#english)
+简体中文 | [English](#english) | [版本演进 (Changelog)](CHANGELOG.md)
 
 离线将尼康灵活色彩 `.NP3`（Flexible Color）或 3D `.cube` 编译为 **1,024 字节** 的 Nikon Z30（EXPEED 6, C 1.20）硬件直出 `.YF4` 文件。
 
@@ -168,7 +168,7 @@ $$\mathbf{c}_{\text{std}} \xrightarrow{\;\mathrm{BT.601}\;} (Y_p, C_{bp}, C_{rp}
 
 演进说明：
 
-- **v1 → v3 → v5 持续收敛**：4 预设实拍均值从早期初版 `4.60` → v3 `3.99` → **v5 `3.24`**（中位数首次突破 `< 3.0` 达到 **`2.95`**，RGB MAE 均值 `0.0228`）。
+- **v1 → v3 → v5 持续收敛**：4 预设实拍均值从早期初版 `4.60` → v3 `3.99` → **v5 `3.24`**（中位数首次突破 `< 3.0` 达到 **`2.95`**，RGB MAE 均值 `0.0228`）。完整各版本演进与踩坑复盘见 [CHANGELOG.md](CHANGELOG.md)。
 - **离线模型高度可信**：4 款风格跨度极大的配方上，离线预测均值 `3.14` 与 Z30 真机实拍 `3.24` 仅相差 **`0.10 ΔE2000`**。
 - **单像素硬件物理边界**：不含负清晰度空间算子的 `Hidamari_Haruka` 实拍已低至 **`2.78`**（亮度差仅 `+0.59 L*`）；`Yuragi_Hinami` 与 `VitalityFilm_Pmango` 在原始 `.NP3` 中带有 `clarity = -4` 与局部 `fc_highlights/fc_shadows` 2D 空间邻域算子，属于单像素点对点 LUT 的固有边界。
 - 4 份配方均无色带断层或暗部色雾溢出，原始 NEF 数据保持 100% 原厂无损。
