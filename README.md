@@ -180,6 +180,21 @@ $$\mathbf{c}_{\text{std}} \xrightarrow{\;\mathrm{BT.601}\;} (Y_p, C_{bp}, C_{rp}
 - **单像素硬件物理边界**：不含负清晰度空间算子的 `Hidamari_Haruka` 实拍为 `2.78`（亮度差 `+0.59 L*`）；`Yuragi_Hinami` 与 `VitalityFilm_Pmango` 在原始 `.NP3` 中带有 `clarity = -4` 与局部 `fc_highlights/fc_shadows` 2D 空间邻域算子，属于单像素点对点 LUT 的固有边界。
 - 4 份配方均无色带断层或暗部色雾溢出，原始 NEF 数据保持 100% 原厂无损。
 
+### 5 款新 `.NP3` 盲测实拍（v5 一键无头编译）
+
+另选取 5 款未参与调试过程的尼康云创 `.NP3` 配方，经本工具一键无头编译后，在同源 `DSC_8343.NEF` 上机内直出对比（0 像素偏移，空间相关性 `r = 0.9943–0.9996`）：
+
+![Z30 1 KiB Direct-ISP v5 五款新预设盲测对比](docs/images/z30-direct-isp-v5-blind-test.jpg)
+
+| 配方 | 样张 | CIE ΔE2000 均值 | 中位数 | P95 | RGB MAE | 均值偏移 `(L*, a*, b*)` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `clrportrait tsakai` | `DSC_8353` | **1.54** | **1.36** | 3.28 | 0.0085 | `(+0.52, -0.32, +1.02)` |
+| `cloudy forest y2` | `DSC_8352` | **1.75** | **1.61** | 3.42 | 0.0104 | `(-0.09, -0.56, -0.47)` |
+| `textured docmntry` | `DSC_8355` | **1.92** | **1.72** | 3.97 | 0.0116 | `(+0.56, -0.42, -0.74)` |
+| `warmdimlight lu` | `DSC_8356` | **2.49** | **2.40** | 4.33 | 0.0167 | `(-1.00, -1.64, -1.34)` |
+| `sunkissedcool` | `DSC_8354` | 3.89 | 3.58 | 7.62 | 0.0348 | `(+3.73, +1.73, +2.19)` |
+| **5 预设均值** | — | **2.32** | **2.14** | **4.53** | **0.0164** | — |
+
 ---
 
 ## 与 NX Studio 的处理差异
@@ -267,6 +282,19 @@ Four Flexible Color `.NP3` presets were evaluated on a Nikon Z30 (C 1.20) on Dec
 | `Yuragi_Hinami` | `DSC_8348` | 4.12 | 4.31 | 2.94 | **3.15** | **2.95** | 6.03 | 0.0247 | `(+2.41, -0.63, +1.63)` |
 | `VitalityFilm_Pmango` | `DSC_8349` | 4.42 | 5.07 | 3.79 | **3.92** | **3.40** | 7.75 | 0.0282 | `(+1.83, +1.98, -1.82)` |
 | **4-preset mean** | — | **3.99** | **4.45** | **3.14** | **3.24** | **2.95** | **6.35** | **0.0228** | `(+1.52, -0.46, -0.59)` |
+
+#### 5 Unseen `.NP3` Blind Test (v5 One-Click Headless)
+
+Five additional Nikon Imaging Cloud `.NP3` presets (never used during calibration) were compiled via one-click headless mode and evaluated on the same `DSC_8343.NEF` (`r = 0.9943–0.9996`; see [comparison plate above](#5-款新-np3-盲测实拍v5-一键无头编译)):
+
+| Preset | Frame | Mean ΔE2000 | Median | P95 | RGB MAE | Mean bias `(L*, a*, b*)` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `clrportrait tsakai` | `DSC_8353` | **1.54** | **1.36** | 3.28 | 0.0085 | `(+0.52, -0.32, +1.02)` |
+| `cloudy forest y2` | `DSC_8352` | **1.75** | **1.61** | 3.42 | 0.0104 | `(-0.09, -0.56, -0.47)` |
+| `textured docmntry` | `DSC_8355` | **1.92** | **1.72** | 3.97 | 0.0116 | `(+0.56, -0.42, -0.74)` |
+| `warmdimlight lu` | `DSC_8356` | **2.49** | **2.40** | 4.33 | 0.0167 | `(-1.00, -1.64, -1.34)` |
+| `sunkissedcool` | `DSC_8354` | 3.89 | 3.58 | 7.62 | 0.0348 | `(+3.73, +1.73, +2.19)` |
+| **5-preset mean** | — | **2.32** | **2.14** | **4.53** | **0.0164** | — |
 
 ### References & Dependencies
 
