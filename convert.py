@@ -12,6 +12,7 @@ Also supports explicit CLI paths:
 import argparse
 import hashlib
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -25,9 +26,11 @@ import numpy as np
 from z30_isp import (
     build_rgb65_isp_yf4_from_cube_text,
     evaluate_1kb_fit,
+    find_nx_saveprocess,
     load_or_build_base,
     parse_cube_text,
     prepare_nx_export_folder,
+    render_np3_hald_headless,
     sanitize_title,
     tiff_to_cube_text,
 )
@@ -48,10 +51,37 @@ def ensure_workspace_dirs():
         d.mkdir(parents=True, exist_ok=True)
 
 
-def convert_one(src: Path, out_yf4: Path, title: str, base_cache, save_cube: bool = False):
+def convert_one(
+    src: Path,
+    out_yf4: Path,
+    title: str,
+    base_cache,
+    save_cube: bool = False,
+    saveprocess_exe: Path | None = None,
+    hald_nef: Path = DEFAULT_HALD_NEF,
+    nksc_tpl: Path = DEFAULT_NKSC_TPL,
+    keep_tif: bool = False,
+):
     t0 = time.time()
     ext = src.suffix.lower()
-    if ext in ('.tif', '.tiff'):
+    if ext in ('.np3', '.ncp'):
+        if saveprocess_exe is None:
+            raise RuntimeError(f'Cannot compile {src.name} directly without NX Studio SaveProcess.exe')
+        t_nx = time.time()
+        if keep_tif:
+            tif_path = NX_EXPORT_DIR / f'{sanitize_title(src.stem).replace(" ", "_")}.TIF'
+            render_np3_hald_headless(src, tif_path, hald_nef, nksc_tpl, saveprocess_exe)
+            print(f'  [NX Headless] {src.name} -> {tif_path.name} ({time.time() - t_nx:.1f}s)')
+            cube_text, cube33, holdout_str = tiff_to_cube_text(tif_path, title, base_cache)
+        else:
+            with tempfile.TemporaryDirectory(prefix='z30_tif_') as tmp:
+                tif_path = Path(tmp) / 'hald.TIF'
+                render_np3_hald_headless(src, tif_path, hald_nef, nksc_tpl, saveprocess_exe)
+                print(f'  [NX Headless] {src.name} rendered 16-bit TIFF ({time.time() - t_nx:.1f}s)')
+                cube_text, cube33, holdout_str = tiff_to_cube_text(tif_path, title, base_cache)
+        if save_cube:
+            out_yf4.with_suffix('.cube').write_text(cube_text, encoding='utf-8')
+    elif ext in ('.tif', '.tiff'):
         cube_text, cube33, holdout_str = tiff_to_cube_text(src, title, base_cache)
         if save_cube:
             out_yf4.with_suffix('.cube').write_text(cube_text, encoding='utf-8')
@@ -72,7 +102,19 @@ def convert_one(src: Path, out_yf4: Path, title: str, base_cache, save_cube: boo
     print(f'     LUT holdout DE2000: {holdout_str} | 1 KiB HW fit DE2000: w_mean={de_w:.2f}, med={de_med:.2f}, p95={de_p95:.2f}')
 
 
-def run_batch(files: list[Path], out_dir: Path, slots: bool, start_slot: int, title_prefix: str, base_cache, save_cube: bool):
+def run_batch(
+    files: list[Path],
+    out_dir: Path,
+    slots: bool,
+    start_slot: int,
+    title_prefix: str,
+    base_cache,
+    save_cube: bool,
+    saveprocess_exe: Path | None = None,
+    hald_nef: Path = DEFAULT_HALD_NEF,
+    nksc_tpl: Path = DEFAULT_NKSC_TPL,
+    keep_tif: bool = False,
+):
     out_dir.mkdir(parents=True, exist_ok=True)
     slot = start_slot
     for src in files:
@@ -85,16 +127,34 @@ def run_batch(files: list[Path], out_dir: Path, slots: bool, start_slot: int, ti
             slot += 1
         else:
             out_yf4 = out_dir / (src.stem.rstrip('_') + '_1KB.YF4')
-        convert_one(src, out_yf4, title, base_cache, save_cube=save_cube)
+        convert_one(
+            src, out_yf4, title, base_cache,
+            save_cube=save_cube,
+            saveprocess_exe=saveprocess_exe,
+            hald_nef=hald_nef,
+            nksc_tpl=nksc_tpl,
+            keep_tif=keep_tif,
+        )
     print(f'\nDone! Outputs saved in: {out_dir}')
 
 
-def run_default_workspace(args):
-    """Fixed-folder mode: input_np3/ -> nx_export/ -> output_yf4/, and input_cube/ -> output_yf4/."""
+def run_default_workspace(args, saveprocess_exe: Path | None):
+    """Fixed-folder mode: one-click headless .NP3 -> .YF4 when NX Studio SaveProcess.exe is available."""
     ensure_workspace_dirs()
     tifs = sorted(p for p in NX_EXPORT_DIR.iterdir() if p.is_file() and p.suffix.lower() in ('.tif', '.tiff'))
     cubes = sorted(p for p in INPUT_CUBE_DIR.iterdir() if p.is_file() and p.suffix.lower() == '.cube')
     np3s = sorted(p for p in INPUT_NP3_DIR.iterdir() if p.is_file() and p.suffix.lower() in ('.np3', '.ncp'))
+
+    if np3s and saveprocess_exe is not None and not tifs:
+        print(f'[Mode] One-click headless NX Studio export via {saveprocess_exe}')
+        targets = np3s + cubes
+        base_cache = load_or_build_base(args.base_npz, args.base_tif)
+        run_batch(
+            targets, args.output or OUTPUT_YF4_DIR, True, args.start_slot, args.title_prefix,
+            base_cache, args.save_cube, saveprocess_exe=saveprocess_exe,
+            hald_nef=args.hald_nef, nksc_tpl=args.nksc_tpl, keep_tif=args.keep_tif,
+        )
+        return
 
     targets = tifs + cubes
     if targets:
@@ -126,14 +186,19 @@ def main():
     parser.add_argument('--slots', action='store_true', help='Auto-name outputs as LUT01.YF4 .. LUT16.YF4')
     parser.add_argument('--start-slot', type=int, default=1, help='Starting LUT slot number (1..16)')
     parser.add_argument('--save-cube', action='store_true', help='Also save intermediate 33^3 .cube file')
+    parser.add_argument('--nx-saveprocess', type=Path, default=None, help='Path to Nikon NX Studio SaveProcess.exe for headless .NP3 rendering')
+    parser.add_argument('--manual-nx', action='store_true', help='Force manual nx_export/ workflow instead of headless SaveProcess.exe')
+    parser.add_argument('--keep-tif', action='store_true', help='Keep intermediate headless-rendered 16-bit TIFFs in nx_export/')
     args = parser.parse_args()
+
+    saveprocess_exe = None if args.manual_nx else find_nx_saveprocess(args.nx_saveprocess)
 
     if args.base_tif is not None and not args.inputs:
         load_or_build_base(args.base_npz, args.base_tif)
         return
 
     if not args.inputs:
-        run_default_workspace(args)
+        run_default_workspace(args, saveprocess_exe)
         return
 
     files, np3_files = [], []
@@ -163,23 +228,34 @@ def main():
             raise FileNotFoundError(f'Input not found: {p}')
 
     if np3_files and not files:
-        prepare_nx_export_folder(np3_files, args.output or NX_EXPORT_DIR, args.hald_nef, args.nksc_tpl)
-        return
+        if saveprocess_exe is None:
+            prepare_nx_export_folder(np3_files, args.output or NX_EXPORT_DIR, args.hald_nef, args.nksc_tpl)
+            return
+        print(f'[Mode] One-click headless NX Studio export via {saveprocess_exe}')
+        files = np3_files
 
     if not files:
         raise ValueError('No .NP3, .TIF, or .cube files found.')
 
-    need_base = any(f.suffix.lower() in ('.tif', '.tiff') for f in files)
+    need_base = any(f.suffix.lower() in ('.tif', '.tiff', '.np3', '.ncp') for f in files)
     base_cache = load_or_build_base(args.base_npz, args.base_tif) if need_base else None
 
     if len(files) == 1 and not args.slots and (args.output is None or args.output.suffix.lower() == '.yf4'):
         src = files[0]
         out_yf4 = args.output if args.output is not None else (OUTPUT_YF4_DIR / (src.stem.rstrip('_') + '_1KB.YF4'))
         title = args.title if args.title else sanitize_title(src.stem, args.title_prefix)
-        convert_one(src, out_yf4, title, base_cache, save_cube=args.save_cube)
+        convert_one(
+            src, out_yf4, title, base_cache,
+            save_cube=args.save_cube, saveprocess_exe=saveprocess_exe,
+            hald_nef=args.hald_nef, nksc_tpl=args.nksc_tpl, keep_tif=args.keep_tif,
+        )
         return
 
-    run_batch(files, args.output or OUTPUT_YF4_DIR, args.slots, args.start_slot, args.title_prefix, base_cache, args.save_cube)
+    run_batch(
+        files, args.output or OUTPUT_YF4_DIR, args.slots, args.start_slot, args.title_prefix,
+        base_cache, args.save_cube, saveprocess_exe=saveprocess_exe,
+        hald_nef=args.hald_nef, nksc_tpl=args.nksc_tpl, keep_tif=args.keep_tif,
+    )
 
 
 if __name__ == '__main__':

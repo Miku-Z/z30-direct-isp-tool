@@ -15,8 +15,10 @@ from .hald import (
     tiff_to_cube_text,
 )
 from .nx_sidecar import (
+    find_nx_saveprocess,
     inject_np3_into_nksc,
     prepare_nx_export_folder,
+    render_np3_hald_headless,
     sanitize_title,
 )
 
@@ -32,7 +34,9 @@ __all__ = [
     'load_or_build_base',
     'read_tiff_rgb',
     'tiff_to_cube_text',
+    'find_nx_saveprocess',
     'inject_np3_into_nksc',
     'prepare_nx_export_folder',
+    'render_np3_hald_headless',
     'sanitize_title',
 ]

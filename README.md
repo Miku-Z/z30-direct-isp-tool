@@ -46,15 +46,14 @@ z30-direct-isp-tool/
 
 ### 转换 `.NP3`
 
-1. 将 `.NP3` 文件复制到 `input_np3/`（建议使用英文或拼音文件名，最多 16 个）。
-2. 双击 `run.bat`（或运行 `python convert.py`），工具会将母色卡复制到 `nx_export/` 并生成对应的 `NKSC_PARAM/*.NEF.nksc` 侧车文件。
-3. 打开 **NX Studio**，进入 `nx_export/`，按 `Ctrl+A` 全选后按 `Ctrl+E` 导出：
-   - 格式：`TIFF (16 位)`
-   - LZW 压缩：不勾选
-   - 保存位置：与原文件相同的文件夹（`nx_export/`）
-   - 不裁剪、不调整尺寸
-4. 导出完成后，再次双击 `run.bat`（或运行 `python convert.py`），在 `output_yf4/` 生成 `LUT01.YF4`–`LUT16.YF4`。
-5. 将 `output_yf4/` 中的 `.YF4` 复制到 SD 卡的 `\Z30\LUT\` 目录。
+- **一键无头模式（Windows 已安装 NX Studio 自动启用）**：
+  1. 将 `.NP3` 文件复制到 `input_np3/`（建议使用英文或拼音文件名，最多 16 个）。
+  2. 双击 `run.bat`（或运行 `python convert.py`）。脚本会自动检测本机已安装的 **Nikon NX Studio**（默认路径与 Windows 注册表，本仓库不包含任何尼康二进制文件），在后台静默调用其自带的 `SaveProcess.exe` 导出 16-bit 无压缩色卡 TIFF 并直接编译，最终在 `output_yf4/` 生成 `LUT01.YF4`–`LUT16.YF4`（单张约 8–10 秒，自动清理临时 TIFF）。
+  3. 将 `output_yf4/` 中的 `.YF4` 复制到 SD 卡的 `\Z30\LUT\` 目录。
+- **手动导出模式（未检测到 `SaveProcess.exe` 或传入 `--manual-nx` 时自动回退）**：
+  1. 首次运行 `run.bat` 生成 `nx_export/*.NEF` 与侧车文件；
+  2. 在 NX Studio 中打开 `nx_export/`，`Ctrl+A` → `Ctrl+E` 导出 **16 位无压缩 TIFF**（不勾选 LZW、不裁剪缩放）回同一文件夹；
+  3. 再次运行 `run.bat` 完成编译。
 
 ### 转换 `.cube`
 
@@ -69,7 +68,8 @@ python convert.py
 # 指定起始槽位号（例如从 LUT11.YF4 开始）
 python convert.py --start-slot 11
 
-# 单文件转换
+# 单文件转换（支持 .NP3 或 .cube）
+python convert.py my_look.NP3 -o output_yf4/LUT01.YF4 --title "MyLook"
 python convert.py film.cube -o output_yf4/LUT02.YF4 --title "FilmLook"
 ```
 
@@ -79,7 +79,10 @@ python convert.py film.cube -o output_yf4/LUT02.YF4 --title "FilmLook"
 | `--slots` | 显式传入路径时按 `LUT01.YF4`–`LUT16.YF4` 命名 |
 | `--start-slot <1..16>` | 起始槽位号（默认 `1`） |
 | `--title <ASCII>` | 单文件模式下自定义机内标题（最多 31 字符） |
-| `--save-cube` | 编译 `.TIF` 时同时保存中间 33³ `.cube` 文件 |
+| `--save-cube` | 编译 `.NP3` / `.TIF` 时同时保存中间 33³ `.cube` 文件 |
+| `--nx-saveprocess <路径>` | 手动指定本机 NX Studio 的 `SaveProcess.exe` 路径 |
+| `--manual-nx` | 强制使用手动 `nx_export/` 模式（不自动调用无头导出） |
+| `--keep-tif` | 保留无头导出的中间 16-bit TIFF 到 `nx_export/` |
 
 ---
 
@@ -240,11 +243,14 @@ Each output file stores all four EXPEED 6 MIPU hardware stages (`CMAT` 3×3 matr
 
 #### Converting `.NP3` presets
 
-1. Copy up to 16 `.NP3` files into `input_np3/` (use ASCII filenames).
-2. Run `run.bat` or `python convert.py` to copy the master Hald NEF into `nx_export/` and generate matching `NKSC_PARAM/*.NEF.nksc` sidecars.
-3. Open `nx_export/` in **NX Studio**, press `Ctrl+A` then `Ctrl+E`, and export as **16-bit uncompressed TIFF** (disable LZW compression, no cropping or resizing) back into `nx_export/`.
-4. Run `run.bat` or `python convert.py` again to compile `LUT01.YF4`–`LUT16.YF4` into `output_yf4/`.
-5. Copy the generated `.YF4` files to `\Z30\LUT\` on the camera SD card.
+- **One-click headless mode (Windows with local Nikon NX Studio installed)**:
+  1. Copy up to 16 `.NP3` files into `input_np3/` (use ASCII filenames).
+  2. Run `run.bat` or `python convert.py`. The tool automatically detects your local **Nikon NX Studio** installation (standard paths + Windows Registry; no Nikon binaries are bundled in this repo), invokes its built-in `SaveProcess.exe` headlessly to render the 16-bit uncompressed Hald TIFF, and compiles `LUT01.YF4`–`LUT16.YF4` directly into `output_yf4/`.
+  3. Copy the generated `.YF4` files to `\Z30\LUT\` on the camera SD card.
+- **Manual fallback (`--manual-nx` or non-Windows)**:
+  1. Run `convert.py` once to populate `nx_export/` with Hald NEFs and `.nksc` sidecars.
+  2. Export 16-bit uncompressed TIFFs (no LZW, no crop/resize) in NX Studio back into `nx_export/`.
+  3. Run `convert.py` again to compile into `output_yf4/`.
 
 #### Converting `.cube` LUTs
 
