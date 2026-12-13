@@ -6,7 +6,7 @@
 
 生成的文件包含 EXPEED 6 MIPU 四级寄存器表（`CMAT` 3×3 色彩矩阵、`param+0x64` 65/129 点 RGB 曲线、32 扇区 `HS01` 色度矩阵和 `Y2C_GAIN` 亮度色度增益），**已原生合入 [WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30/pull/71) 官方主干（PR #71）**。使用最新官方固件即可直接加载到 `Photo LUT` 槽位（`\Z30\LUT\LUT01.YF4`–`LUT16.YF4`），取景、视频与静图均由机内原厂 ISP 直接渲染，不占用 64 MiB 查表内存池。
 
-> **与上游内置 `.NP3` 转换器的区别**：`wonder-lantern-z30` 官方 GUI 内置的 `np3_basis` 采用免 NX Studio 的 60 基向量线性叠加（零依赖、仅使用 `RG01 + HS01`），适合快捷直转；本工具采用 **NX Studio 原厂 4,930 色块真值采样 + 单级硬件探针标定的 EXPEED 6 精确硅片模型 + 四级硬件（`CMAT + RG01 + HS01 + Y2C`）非线性联合优化**，产出的 1 KiB `.YF4` 与官方固件字节级通用，适合对强风格 `.NP3` 或任意 3D `.cube` 追求极限还原精度（v5 实拍 4 预设均值 **ΔE2000 = 3.24**，中位数 **2.95**）。
+> **与上游内置 `.NP3` 转换器的区别**：`wonder-lantern-z30` 官方 GUI 内置的 `np3_basis` 采用免 NX Studio 的 60 基向量线性叠加（零依赖、仅使用 `RG01 + HS01`），适合快捷直转；本工具采用 **NX Studio 4,930 色块采样 + 单级硬件探针标定的 EXPEED 6 管线模型 + 四级硬件（`CMAT + RG01 + HS01 + Y2C`）非线性联合优化**，产出的 1 KiB `.YF4` 与官方固件字节级通用，适合对强风格 `.NP3` 或任意 3D `.cube` 追求更高还原精度。
 
 ---
 
@@ -119,19 +119,19 @@ Z30（EXPEED 6）原厂固件不包含 EXPEED 7 的灵活色彩（`0310`）渲�
    单级探针证实 `Y2C` 的查表自变量是 **进入 `B16_0` 之前的 `Y_raw`**（而非 `Y_post`）：
    $$(C''_b, C''_r) = \mathrm{Y2C}(Y_{\text{raw}}) \cdot (C'_b, C'_r)$$
 
-### 2. 离线真机预测（误差仅 0.10 ΔE2000 的原因）
+### 2. 离线前向仿真（Offline Simulation）
 
-由于 `(B16_0, A6_0)` 均为单调可逆表，只要有一张 Z30 原厂 `Standard (OFF)` 直出图（或 NEF 内嵌 Standard 预览图），就可以通过 `invert_stock_to_pre_lin()` 代数反解回进入 MIPU 之前的线性输入信号 $\mathbf{c}_{\text{lin}}$（往返误差 `0.00000`）：
+由于 `(B16_0, A6_0)` 均为单调可逆表，基于 Z30 原厂 `Standard (OFF)` 直出图（或 NEF 内嵌 Standard 预览图），可通过 `invert_stock_to_pre_lin()` 代数反解得到进入 MIPU 之前的线性输入信号 $\mathbf{c}_{\text{lin}}$：
 
 $$\mathbf{c}_{\text{std}} \xrightarrow{\;\mathrm{BT.601}\;} (Y_p, C_{bp}, C_{rp}) \xrightarrow{\;\mathrm{B16\_0}^{-1},\; \mathrm{A6\_0}^{-1}\;} (Y_r, C_{br}, C_{rr}) \xrightarrow{\;\mathrm{RGB}^{2.2}\;} \mathbf{c}_{\text{lin}}$$
 
-再把任意编译好的 1 KiB `.YF4`（解包出 `CMAT / RG01 / HS01 / Y2C`）代入前向模型 `b16_forward_rgb65_hsl()`，就能在电脑上**零实拍直接预测 Z30 机内成片像素**。在 `SHUTTER\v5` 的 4 款不同风格预设验证中，离线预测均值 `3.14` vs Z30 真机实拍 `3.24`，逐预设偏差仅 `0.03–0.21 ΔE2000`。
+再将编译后的 1 KiB `.YF4`（解包出量化后的 `CMAT / RG01 / HS01 / Y2C`）代入 `b16_forward_rgb65_hsl()`，即可在离线环境下直接仿真机内输出并与 NX Studio 参考 TIFF 做色差评估。
 
 ### 3. 色卡重建与机内底座亮度对齐（`hald.py`）
 
-- **白框空间光晕剔除与截断过滤**：`Z30_HaldMaster_v2.NEF` 含 4,930 个色块（`85×58`）。v5 剔除了 `X_base` 死黑/死白截断块（`≤ 0.004` 或 `≥ 0.996`），并彻底移除了紧贴纯白定位边框、在负清晰度（如 `clarity = -4`）下会渗入最高 `+2.46 L*` 白框光晕的底部 `extra17` 条带（编号 `4913..4929`）。
-- **3D 拉普拉斯平滑共轭梯度重建**：在有效色块上通过 Conjugate Gradient 求解 $21^3$ 残差网格（带二阶拉普拉斯平滑与一阶梯度正则），重采样为标准 $33^3$ `.cube`。10% 留出交叉验证平均误差仅 `0.28–0.49 ΔE2000`。
-- **机内 Standard → NX Studio Standard 纯标量底座对齐（`Z30_CAM_TO_NX_Y17`）**：实测表明即使关闭 ADL，Z30 机内原厂 Standard JPEG 仍比 NX Studio Standard 基准系统性偏亮约 `+0.65 ~ +0.78 L*`。v5 在色卡重建阶段引入了从独立参考场景中性灰像素（`max(RGB) - min(RGB) < 0.06`）标定的 17 节点**纯标量亮度曲线**（只缩放亮度、严格保持 $R:G:B$ 比例，零色相偏移），彻底消除了底座正偏亮。
+- **白框空间光晕剔除与截断过滤**：`Z30_HaldMaster_v2.NEF` 含 4,930 个色块（`85×58`）。v5 剔除了 `X_base` 死黑/死白截断块（`≤ 0.004` 或 `≥ 0.996`），并移除了紧贴纯白定位边框、在负清晰度（如 `clarity = -4`）下会渗入最高 `+2.46 L*` 白框光晕的底部 `extra17` 条带（编号 `4913..4929`）。
+- **3D 拉普拉斯平滑共轭梯度重建**：在有效色块上通过 Conjugate Gradient 求解 $21^3$ 残差网格（带二阶拉普拉斯平滑与一阶梯度正则），重采样为标准 $33^3$ `.cube`。10% 留出交叉验证平均误差为 `0.28–0.49 ΔE2000`。
+- **机内 Standard → NX Studio Standard 纯标量底座对齐（`Z30_CAM_TO_NX_Y17`）**：实测表明即使关闭 ADL，Z30 机内原厂 Standard JPEG 仍比 NX Studio Standard 基准系统性偏亮约 `+0.65 ~ +0.78 L*`。v5 在色卡重建阶段引入了从独立参考场景中性灰像素（`max(RGB) - min(RGB) < 0.06`）标定的 17 节点**纯标量亮度曲线**（只缩放亮度、保持 $R:G:B$ 比例，零色相偏移），用于补偿底座亮度差。
 
 ### 4. 全色域逆向采样与 CIE $L^*$ 交替联合优化（`compiler.py`）
 
@@ -172,9 +172,9 @@ $$\mathbf{c}_{\text{std}} \xrightarrow{\;\mathrm{BT.601}\;} (Y_p, C_{bp}, C_{rp}
 
 演进说明：
 
-- **v1 → v3 → v5 持续收敛**：4 预设实拍均值从早期初版 `4.60` → v3 `3.99` → **v5 `3.24`**（中位数首次突破 `< 3.0` 达到 **`2.95`**，RGB MAE 均值 `0.0228`）。完整各版本演进与踩坑复盘见 [CHANGELOG.md](CHANGELOG.md)。
-- **离线模型高度可信**：4 款风格跨度极大的配方上，离线预测均值 `3.14` 与 Z30 真机实拍 `3.24` 仅相差 **`0.10 ΔE2000`**。
-- **单像素硬件物理边界**：不含负清晰度空间算子的 `Hidamari_Haruka` 实拍已低至 **`2.78`**（亮度差仅 `+0.59 L*`）；`Yuragi_Hinami` 与 `VitalityFilm_Pmango` 在原始 `.NP3` 中带有 `clarity = -4` 与局部 `fc_highlights/fc_shadows` 2D 空间邻域算子，属于单像素点对点 LUT 的固有边界。
+- **版本演进**：4 预设实拍均值从 v1 `4.60` → v3 `3.99` → v5 `3.24`（中位数 `2.95`，RGB MAE 均值 `0.0228`），详见 [CHANGELOG.md](CHANGELOG.md)。
+- **离线仿真对比**：4 预设离线仿真均值 `3.14`，实拍均值 `3.24`。
+- **单像素硬件物理边界**：不含负清晰度空间算子的 `Hidamari_Haruka` 实拍为 `2.78`（亮度差 `+0.59 L*`）；`Yuragi_Hinami` 与 `VitalityFilm_Pmango` 在原始 `.NP3` 中带有 `clarity = -4` 与局部 `fc_highlights/fc_shadows` 2D 空间邻域算子，属于单像素点对点 LUT 的固有边界。
 - 4 份配方均无色带断层或暗部色雾溢出，原始 NEF 数据保持 100% 原厂无损。
 
 ---
@@ -212,7 +212,7 @@ Each output file stores all four EXPEED 6 MIPU hardware stages (`CMAT` 3×3 matr
 
 1. **Calibrated EXPEED 6 MIPU Forward Model**: Verified on real Z30 hardware using 4 orthogonal single-stage probe `.YF4` files via zero-shift in-camera `NEF (RAW) Processing`:
    - `CMAT` (3×3 linear RGB matrix, Q10) → `param+0x64` (`RGB65` 12-bit curves) → downstream stock ROM `B16_0` (`ys = 1.00`) & `A6_0` (**exact Q11 `/ 2048`**, `2.00×` Q12 scaling) → 32-sector `HS01` (`HSL_EF_GAIN = 1.18`, `±475` Q8 hardware bounds) → 5-anchor `Y2C_GAIN` indexed by pre-`B16_0` **`y_raw`**.
-   - Offline hardware simulation via exact algebraic inversion of stock `(B16_0, A6_0)` (`invert_stock_to_pre_lin()`) predicts real Z30 camera output within **`0.10 ΔE2000`** (`3.14` predicted vs `3.24` measured across all 4 presets).
+   - Offline hardware simulation via algebraic inversion of stock `(B16_0, A6_0)` (`invert_stock_to_pre_lin()`) allows evaluating compiled `.YF4` files before shooting (`3.14` simulated vs `3.24` measured across the 4 test presets).
 2. **Clean Hald Lattice & Camera-to-NX Base Alignment (`hald.py`)**:
    - Filters clipped patches and drops bottom-row `extra17` (`4913..4929`) to eliminate white-border spatial halo under negative Clarity, reconstructing a smooth $21^3 \rightarrow 33^3$ 3D LUT via Conjugate Gradient (`0.28–0.49` holdout ΔE2000).
    - Applies a 17-knot scalar luma-only curve (`Z30_CAM_TO_NX_Y17`, zero hue shift) learned from neutral grey pixels to align Z30 in-camera Standard base luminance to NX Studio Standard.
