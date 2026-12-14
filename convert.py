@@ -11,10 +11,15 @@ Also supports explicit CLI paths:
 """
 import argparse
 import hashlib
+import importlib.util
+import json
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import time
+import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -25,6 +30,30 @@ if PYDEPS.is_dir():
     sys.path.insert(0, str(PYDEPS))
 
 
+def _install_numpy_wheel_direct(target_dir: Path) -> None:
+    """Download and extract a matching numpy binary wheel from PyPI without requiring pip."""
+    tag = f'cp{sys.version_info.major}{sys.version_info.minor}'
+    plat = sysconfig.get_platform().replace('-', '_')
+    with urllib.request.urlopen('https://pypi.org/pypi/numpy/json', timeout=30) as resp:
+        meta = json.loads(resp.read().decode('utf-8'))
+    wheel = None
+    for entry in meta.get('urls', ()):
+        if entry.get('packagetype') != 'bdist_wheel':
+            continue
+        fn = entry.get('filename', '')
+        if f'-{tag}-{tag}-' in fn and fn.endswith(f'-{plat}.whl'):
+            wheel = entry
+            break
+    if wheel is None:
+        raise RuntimeError(f'No matching PyPI numpy wheel for {tag}/{plat}')
+    print(f"[Setup] Downloading {wheel['filename']} ({wheel['size'] / 1048576:.1f} MB) ...")
+    with tempfile.TemporaryDirectory(prefix='z30_np_') as tmp:
+        whl_path = Path(tmp) / wheel['filename']
+        urllib.request.urlretrieve(wheel['url'], whl_path)
+        with zipfile.ZipFile(whl_path, 'r') as zf:
+            zf.extractall(target_dir)
+
+
 def _ensure_numpy():
     try:
         import numpy as np
@@ -32,17 +61,29 @@ def _ensure_numpy():
     except ModuleNotFoundError:
         print('[Setup] numpy not found; installing numpy into .pydeps/ ...')
         PYDEPS.mkdir(parents=True, exist_ok=True)
-        try:
-            subprocess.check_call([
-                sys.executable, '-m', 'pip', 'install',
-                '--only-binary=:all:', '--disable-pip-version-check',
-                '--target', str(PYDEPS), 'numpy',
-            ])
-        except Exception as exc:
+        installed = False
+        last_err = None
+        if importlib.util.find_spec('pip') is not None:
+            try:
+                subprocess.check_call([
+                    sys.executable, '-m', 'pip', 'install',
+                    '--only-binary=:all:', '--disable-pip-version-check',
+                    '--target', str(PYDEPS), 'numpy',
+                ])
+                installed = True
+            except Exception as exc:
+                last_err = exc
+        if not installed:
+            try:
+                _install_numpy_wheel_direct(PYDEPS)
+                installed = True
+            except Exception as exc:
+                last_err = exc
+        if not installed:
             raise RuntimeError(
                 'Missing required dependency "numpy". Auto-install failed '
-                f'({exc}). Run: "{sys.executable}" -m pip install -r requirements.txt'
-            ) from exc
+                f'({last_err}). Run: "{sys.executable}" -m pip install -r requirements.txt'
+            ) from last_err
         if str(PYDEPS) not in sys.path:
             sys.path.insert(0, str(PYDEPS))
         import numpy as np
