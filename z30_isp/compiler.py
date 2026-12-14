@@ -143,6 +143,47 @@ def srgb_to_lab(rgb: np.ndarray) -> np.ndarray:
     return np.stack((116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])), axis=-1)
 
 
+def _delta_e2000_lab(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
+    """Exact CIEDE2000 color difference between two (..., 3) CIE Lab arrays."""
+    L1, a1, b1 = lab1[..., 0], lab1[..., 1], lab1[..., 2]
+    L2, a2, b2 = lab2[..., 0], lab2[..., 1], lab2[..., 2]
+    C1 = np.sqrt(a1 * a1 + b1 * b1)
+    C2 = np.sqrt(a2 * a2 + b2 * b2)
+    C_bar = 0.5 * (C1 + C2)
+    C_bar7 = C_bar ** 7
+    G = 0.5 * (1.0 - np.sqrt(C_bar7 / (C_bar7 + 25.0 ** 7)))
+    a1p, a2p = (1.0 + G) * a1, (1.0 + G) * a2
+    C1p = np.sqrt(a1p * a1p + b1 * b1)
+    C2p = np.sqrt(a2p * a2p + b2 * b2)
+    h1p = np.degrees(np.arctan2(b1, a1p)) % 360.0
+    h2p = np.degrees(np.arctan2(b2, a2p)) % 360.0
+    dLp = L2 - L1
+    dCp = C2p - C1p
+    dh = h2p - h1p
+    dhp = np.where(C1p * C2p == 0.0, 0.0, np.where(np.abs(dh) <= 180.0, dh, np.where(dh > 180.0, dh - 360.0, dh + 360.0)))
+    dHp = 2.0 * np.sqrt(np.maximum(0.0, C1p * C2p)) * np.sin(np.radians(0.5 * dhp))
+    Lbp = 0.5 * (L1 + L2)
+    Cbp = 0.5 * (C1p + C2p)
+    hsum = h1p + h2p
+    hbp = np.where(
+        C1p * C2p == 0.0, hsum,
+        np.where(np.abs(h1p - h2p) <= 180.0, 0.5 * hsum,
+                 np.where(hsum < 360.0, 0.5 * (hsum + 360.0), 0.5 * (hsum - 360.0))),
+    )
+    T = (1.0 - 0.17 * np.cos(np.radians(hbp - 30.0)) + 0.24 * np.cos(np.radians(2.0 * hbp))
+         + 0.32 * np.cos(np.radians(3.0 * hbp + 6.0)) - 0.20 * np.cos(np.radians(4.0 * hbp - 63.0)))
+    dtheta = 30.0 * np.exp(-(((hbp - 275.0) / 25.0) ** 2))
+    Cbp7 = Cbp ** 7
+    RC = 2.0 * np.sqrt(Cbp7 / (Cbp7 + 25.0 ** 7))
+    L50 = (Lbp - 50.0) ** 2
+    SL = 1.0 + 0.015 * L50 / np.sqrt(20.0 + L50)
+    SC = 1.0 + 0.045 * Cbp
+    SH = 1.0 + 0.015 * Cbp * T
+    RT = -np.sin(np.radians(2.0 * dtheta)) * RC
+    tL, tC, tH = dLp / SL, dCp / SC, dHp / SH
+    return np.sqrt(np.maximum(0.0, tL * tL + tC * tC + tH * tH + RT * tC * tH))
+
+
 def photo_weight(rgb_in: np.ndarray) -> np.ndarray:
     """Photo-statistics weight prioritizing natural chroma and mid-tones over extreme neon corners."""
     in_chroma = np.max(rgb_in, axis=-1) - np.min(rgb_in, axis=-1)
@@ -499,15 +540,105 @@ def compile_grid65_to_rgb65_isp(grid65_u16: np.ndarray, y_scale: float = Z30_STD
             r = residuals(p)
             return float(r @ r)
 
+        n_chr = len(rgb_pre_lin)
+        n_neu = len(neut_pre_lin)
+        o_nd = 3 * n_chr
+        o_n0 = o_nd + 3 * n_neu
+        o_bend = o_n0 + 2 * n_neu
+        o_creg = o_bend + 90
+        o_stoe = o_creg + 6
+
+        # Precompute exact constant Jacobian rows for bend (90) and s_toe (9) w.r.t. tones p[6:105].
+        J_bend = np.zeros((90, 99), dtype=np.float64)
+        for ch in range(3):
+            for j in range(30):
+                row = ch * 30 + j
+                J_bend[row, ch * 33 + j + 1] = 16.0
+                J_bend[row, ch * 33 + j + 2] = -32.0
+                J_bend[row, ch * 33 + j + 3] = 16.0
+        J_stoe = np.zeros((9, 99), dtype=np.float64)
+        for ch in range(3):
+            for j in range(3):
+                row = ch * 3 + j
+                for ch2 in range(3):
+                    J_stoe[row, ch2 * 33 + j] = (2.0 / 3.0 if ch2 == ch else -1.0 / 3.0) * 140.0
+
+        def compute_jacobian(p, r):
+            jac = np.zeros((r.size, p.size), dtype=np.float64)
+            # 1. Exact single-column FD for CMAT (0..5) and Y2C (105..109)
+            for k in (*range(6), *range(105, 110)):
+                q = p.copy()
+                q[k] += eps
+                jac[:, k] = (residuals(q) - r) / eps
+
+            # 2. Grouped FD for disjoint RGB33 curve nodes (6..104) with automatic fallback on clamped nodes
+            a01, a02, a10, a12, a20, a21 = p[:6]
+            M = np.array([[1.0 - a01 - a02, a01, a02],
+                          [a10, 1.0 - a10 - a12, a12],
+                          [a20, a21, 1.0 - a20 - a21]], dtype=np.float64)
+            u_chr = np.power(np.clip(rgb_pre_lin @ M.T, 0.0, 1.0), 1.0 / 2.2)
+            u_neu = np.power(np.clip(neut_pre_lin @ M.T, 0.0, 1.0), 1.0 / 2.2)
+            c33_cur = p[6:105].reshape(3, 33)
+            c65_raw = np.stack([np.interp(u65, u33, c33_cur[ch]) for ch in range(3)], axis=0) + fine_res65
+
+            jac[o_bend:o_creg, 6:105] = J_bend
+            jac[o_stoe:o_stoe + 9, 6:105] = J_stoe
+
+            for ch in range(3):
+                isolated = []
+                fallback = []
+                raw_ch = c65_raw[ch]
+                for k in range(33):
+                    lo = max(0, 2 * k - 1)
+                    hi = min(64, 2 * k + 1)
+                    seg = raw_ch[lo:hi + 1]
+                    ok = (np.all(seg > 2.0 * eps) and np.all(seg < 1.0 - 2.0 * eps))
+                    if ok and hi + 1 < 65:
+                        ok = bool(np.all(np.diff(raw_ch[lo:hi + 2]) > 2.0 * eps))
+                    if ok and lo > 0:
+                        ok = bool(raw_ch[lo] - raw_ch[lo - 1] > 2.0 * eps)
+                    if ok:
+                        isolated.append(k)
+                    else:
+                        fallback.append(k)
+
+                for parity in (0, 1):
+                    grp = [k for k in isolated if (k & 1) == parity]
+                    if not grp:
+                        continue
+                    q = p.copy()
+                    for k in grp:
+                        q[6 + ch * 33 + k] += eps
+                    dr = (residuals(q) - r) / eps
+                    u_c = u_chr[:, ch] * 32.0
+                    u_n = u_neu[:, ch] * 32.0
+                    for k in grp:
+                        col = 6 + ch * 33 + k
+                        mc = np.abs(u_c - k) < 1.0
+                        if np.any(mc):
+                            jac[:n_chr, col][mc] = dr[:n_chr][mc]
+                            jac[n_chr:2 * n_chr, col][mc] = dr[n_chr:2 * n_chr][mc]
+                            jac[2 * n_chr:3 * n_chr, col][mc] = dr[2 * n_chr:3 * n_chr][mc]
+                        mn = np.abs(u_n - k) < 1.0
+                        if np.any(mn):
+                            jac[o_nd:o_nd + n_neu, col][mn] = dr[o_nd:o_nd + n_neu][mn]
+                            jac[o_nd + n_neu:o_nd + 2 * n_neu, col][mn] = dr[o_nd + n_neu:o_nd + 2 * n_neu][mn]
+                            jac[o_nd + 2 * n_neu:o_n0, col][mn] = dr[o_nd + 2 * n_neu:o_n0][mn]
+                            jac[o_n0:o_n0 + n_neu, col][mn] = dr[o_n0:o_n0 + n_neu][mn]
+                            jac[o_n0 + n_neu:o_bend, col][mn] = dr[o_n0 + n_neu:o_bend][mn]
+
+                for k in fallback:
+                    col = 6 + ch * 33 + k
+                    q = p.copy()
+                    q[col] += eps
+                    jac[:, col] = (residuals(q) - r) / eps
+            return jac
+
         p = project_clean(start)
         c, lam, eps = cost(p), 1e-3, 1e-4
         for _ in range(iters):
             r = residuals(p)
-            jac = np.empty((r.size, p.size))
-            for k in range(p.size):
-                q = p.copy()
-                q[k] += eps
-                jac[:, k] = (residuals(q) - r) / eps
+            jac = compute_jacobian(p, r)
             jtj, jtr = jac.T @ jac, jac.T @ r
             improved = False
             for _ in range(8):
@@ -543,7 +674,176 @@ def compile_grid65_to_rgb65_isp(grid65_u16: np.ndarray, y_scale: float = Z30_STD
             prev = q
         q65_all.append(row)
     rg_out = dict(flags=RGB65_FLAG_VALID, rgb_r=q65_all[0], rgb_g=q65_all[1], rgb_b=q65_all[2])
-    return mp_out, dict(flags=HSL_FLAG_VALID, sectors=sec3), rg_out
+
+    # v6: Post-quantization joint 32-sector HS01 refinement with sparse 2-sector normal equations
+    # and strict independent Q8 holdout + gray-axis acceptance gate.
+    def _refine_hs01_joint_q8(init_hw_sectors):
+        cm_q = mp_out['cmat']
+        cmat_q6 = [cm_q[1] / 1024.0, cm_q[2] / 1024.0, cm_q[3] / 1024.0,
+                   cm_q[5] / 1024.0, cm_q[6] / 1024.0, cm_q[7] / 1024.0]
+        y2c_q5 = [v / 1024.0 for v in mp_out['y2c']]
+        c65_q = np.array([rg_out['rgb_r'], rg_out['rgb_g'], rg_out['rgb_b']], dtype=np.float64) / 4095.0
+        ax = np.array([0.0, 0.125, 0.25, 0.5, 0.75, 0.875, 1.0])
+        ay = np.array([y2c_q5[0], y2c_q5[0], y2c_q5[1], y2c_q5[2], y2c_q5[3], y2c_q5[4], y2c_q5[4]])
+
+        def _prep_set(seed, n_rand, n_gray):
+            rng = np.random.default_rng(seed)
+            st_rand = rng.uniform(0.015, 0.985, size=(n_rand, 3))
+            g_lin = np.linspace(0.02, 0.98, n_gray)
+            st_gray = np.stack((g_lin, g_lin, g_lin), axis=-1)
+            st = np.vstack((st_rand, st_gray))
+            pre = invert_stock_to_pre_lin(st, y_scale=y_scale_in)
+            y0, cb0, cr0, y_raw0 = b16_stage12_ycc(pre, c65_q, cmat_q6, y_scale=y_scale, return_y_raw=True)
+            y2c_s = np.interp(np.clip(y_raw0, 0.0, 1.0), ax, ay)
+            ang = np.arctan2(cr0, cb0) % (2.0 * np.pi)
+            hf = ang * (HSL_SECTORS / (2.0 * np.pi))
+            h0 = np.floor(hf).astype(np.int32) % HSL_SECTORS
+            h1 = (h0 + 1) % HSL_SECTORS
+            fr = hf - np.floor(hf)
+            tgt_s = trilinear_cube_numpy(cube65_f, st)
+            tlab = srgb_to_lab(tgt_s)
+            wt = photo_weight(st)
+            sw_s = np.sqrt(wt / np.mean(wt))
+            sw_s[n_rand:] *= 1.5
+            wL_s, wC_s, wH_s, ch_s, sh_s = _de2000_weights(tlab)
+            return dict(y0=y0, cb0=cb0, cr0=cr0, y2c_s=y2c_s, h0=h0, h1=h1, fr=fr,
+                        tlab=tlab, wt=wt, sw=sw_s, wL=wL_s, wC=wC_s, wH=wH_s, ch=ch_s, sh=sh_s, n_rand=n_rand)
+
+        fit_d = _prep_set(20260601, 5888, 256)
+        val_d = _prep_set(20260602, 2816, 256)
+
+        def _eval_rgb_from_abef(d, a, b, e, f):
+            y = d['y0'] + HSL_EF_GAIN * (e * d['cb0'] + f * d['cr0'])
+            cb = (a * d['cb0'] + b * d['cr0']) * d['y2c_s']
+            cr = (-b * d['cb0'] + a * d['cr0']) * d['y2c_s']
+            return np.clip(np.stack((
+                y + 1.402 * cr,
+                y - 0.344136 * cb - 0.714136 * cr,
+                y + 1.772 * cb,
+            ), axis=-1), 0.0, 1.0)
+
+        def _theta_to_hw_q8(theta):
+            hw = [(256, 0, 0, 0)] * HSL_SECTORS
+            for h in range(HSL_SECTORS):
+                hw[HSL_HUE_TO_HW[h]] = (
+                    max(64, min(512, int(round(float(theta[h, 0]) * 256.0)))),
+                    max(-256, min(256, int(round(float(theta[h, 1]) * 256.0)))),
+                    max(-475, min(475, int(round(float(theta[h, 2]) * 256.0)))),
+                    max(-475, min(475, int(round(float(theta[h, 3]) * 256.0)))),
+                )
+            return hw
+
+        def _hw_to_theta(hw):
+            th = np.zeros((HSL_SECTORS, 4), dtype=np.float64)
+            for h in range(HSL_SECTORS):
+                th[h] = np.asarray(hw[HSL_HUE_TO_HW[h]], dtype=np.float64) / 256.0
+            return th
+
+        def _eval_holdout(hw_sec):
+            th = _hw_to_theta(hw_sec)
+            fr = val_d['fr']
+            w0, w1 = 1.0 - fr, fr
+            p0, p1 = th[val_d['h0']], th[val_d['h1']]
+            a = p0[:, 0] * w0 + p1[:, 0] * w1
+            b = p0[:, 1] * w0 + p1[:, 1] * w1
+            e = p0[:, 2] * w0 + p1[:, 2] * w1
+            f = p0[:, 3] * w0 + p1[:, 3] * w1
+            lab = srgb_to_lab(_eval_rgb_from_abef(val_d, a, b, e, f))
+            de = _delta_e2000_lab(lab, val_d['tlab'])
+            nr = val_d['n_rand']
+            w_mean = float(np.average(de[:nr], weights=val_d['wt'][:nr]))
+            p95 = float(np.percentile(de[:nr], 95))
+            gray_mean = float(np.mean(de[nr:]))
+            return w_mean, p95, gray_mean
+
+        theta0 = _hw_to_theta(init_hw_sectors)
+        base_wm, base_p95, base_gray = _eval_holdout(init_hw_sectors)
+        best_hw = init_hw_sectors
+        best_wm = base_wm
+
+        D1 = np.zeros((HSL_SECTORS, HSL_SECTORS), dtype=np.float64)
+        for h in range(HSL_SECTORS):
+            D1[h, h] = -1.0
+            D1[h, (h + 1) % HSL_SECTORS] = 1.0
+        S32 = D1.T @ D1
+        I32 = np.eye(HSL_SECTORS)
+        R_reg = np.zeros((128, 128), dtype=np.float64)
+        sm_w = (120.0, 120.0, 80.0, 80.0)
+        pr_w = (18.0, 18.0, 12.0, 12.0)
+        for p_idx in range(4):
+            R_reg[p_idx::4, p_idx::4] = sm_w[p_idx] * S32 + pr_w[p_idx] * I32
+        pr_diag = np.tile(np.array(pr_w, dtype=np.float64), HSL_SECTORS)
+
+        theta = theta0.copy()
+        h0, h1, fr = fit_d['h0'], fit_d['h1'], fit_d['fr']
+        w0, w1 = 1.0 - fr, fr
+        sw_f = fit_d['sw']
+        eps_h = 2e-3
+        lam_h = 10.0
+
+        def _scaled_res(a, b, e, f):
+            lab = srgb_to_lab(_eval_rgb_from_abef(fit_d, a, b, e, f))
+            d = lab - fit_d['tlab']
+            rL = d[:, 0] * fit_d['wL'] * sw_f
+            rC = (d[:, 1] * fit_d['ch'] + d[:, 2] * fit_d['sh']) * fit_d['wC'] * sw_f
+            rH = (-d[:, 1] * fit_d['sh'] + d[:, 2] * fit_d['ch']) * fit_d['wH'] * sw_f
+            return np.stack((rL, rC, rH), axis=-1)
+
+        for _ in range(5):
+            p0, p1 = theta[h0], theta[h1]
+            a = p0[:, 0] * w0 + p1[:, 0] * w1
+            b = p0[:, 1] * w0 + p1[:, 1] * w1
+            e = p0[:, 2] * w0 + p1[:, 2] * w1
+            f = p0[:, 3] * w0 + p1[:, 3] * w1
+            res0 = _scaled_res(a, b, e, f)
+
+            J_loc = np.empty((len(a), 3, 4), dtype=np.float64)
+            J_loc[:, :, 0] = (_scaled_res(a + eps_h, b, e, f) - res0) / eps_h
+            J_loc[:, :, 1] = (_scaled_res(a, b + eps_h, e, f) - res0) / eps_h
+            J_loc[:, :, 2] = (_scaled_res(a, b, e + eps_h, f) - res0) / eps_h
+            J_loc[:, :, 3] = (_scaled_res(a, b, e, f + eps_h) - res0) / eps_h
+
+            JtJ_loc = np.einsum('nki,nkj->nij', J_loc, J_loc)
+            Jtr_loc = np.einsum('nki,nk->ni', J_loc, res0)
+
+            H_blk = np.zeros((HSL_SECTORS, HSL_SECTORS, 4, 4), dtype=np.float64)
+            g_blk = np.zeros((HSL_SECTORS, 4), dtype=np.float64)
+            np.add.at(H_blk, (h0, h0), JtJ_loc * (w0 * w0)[:, None, None])
+            np.add.at(H_blk, (h1, h1), JtJ_loc * (w1 * w1)[:, None, None])
+            cross = JtJ_loc * (w0 * w1)[:, None, None]
+            np.add.at(H_blk, (h0, h1), cross)
+            np.add.at(H_blk, (h1, h0), cross)
+            np.add.at(g_blk, h0, Jtr_loc * w0[:, None])
+            np.add.at(g_blk, h1, Jtr_loc * w1[:, None])
+
+            H_mat = H_blk.transpose(0, 2, 1, 3).reshape(128, 128) + R_reg
+            g_vec = g_blk.reshape(128) + (R_reg @ theta.ravel() - pr_diag * theta0.ravel())
+            step = np.linalg.solve(H_mat + lam_h * np.eye(128), -g_vec).reshape(HSL_SECTORS, 4)
+            cand_th = theta + step
+            cand_th[:, 0] = np.clip(cand_th[:, 0], 64.0 / 256.0, 512.0 / 256.0)
+            cand_th[:, 1] = np.clip(cand_th[:, 1], -1.0, 1.0)
+            cand_th[:, 2] = np.clip(cand_th[:, 2], -475.0 / 256.0, 475.0 / 256.0)
+            cand_th[:, 3] = np.clip(cand_th[:, 3], -475.0 / 256.0, 475.0 / 256.0)
+
+            hw_cand = _theta_to_hw_q8(cand_th)
+            c_wm, c_p95, c_gray = _eval_holdout(hw_cand)
+            if c_wm < best_wm and c_wm < base_wm * 0.99 and c_p95 <= base_p95 * 1.02 and c_gray <= base_gray + 0.05:
+                best_wm = c_wm
+                best_hw = hw_cand
+                theta = cand_th
+                lam_h = max(lam_h * 0.5, 1.0)
+            else:
+                if c_wm < best_wm:
+                    theta = cand_th
+                    lam_h = max(lam_h * 0.7, 1.0)
+                else:
+                    lam_h *= 3.0
+                    if lam_h > 1e4:
+                        break
+        return best_hw
+
+    sec_final = _refine_hs01_joint_q8(sec3)
+    return mp_out, dict(flags=HSL_FLAG_VALID, sectors=sec_final), rg_out
 
 
 def build_rgb65_isp_yf4_from_cube_text(cube_text: str, out_path: Path, title: str | None = None, source: str = '<cube>') -> dict:
