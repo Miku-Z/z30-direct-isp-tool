@@ -5,13 +5,44 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.request
 from pathlib import Path
+
+HALD_NEF_URLS = (
+    'https://github.com/Miku-Z/z30-direct-isp-tool/releases/latest/download/Z30_HaldMaster_v2.NEF',
+    'https://github.com/Miku-Z/z30-direct-isp-tool/releases/download/v0.1.0/Z30_HaldMaster_v2.NEF',
+)
 
 DEFAULT_SAVEPROCESS_PATHS = (
     Path(r'C:\Program Files\Nikon\NXStudio\SaveProcess.exe'),
     Path(r'C:\Program Files\Nikon\NX Studio\SaveProcess.exe'),
     Path(r'C:\Program Files (x86)\Nikon\NXStudio\SaveProcess.exe'),
 )
+
+
+def ensure_hald_master_nef(hald_nef: Path) -> Path:
+    """Ensure Z30_HaldMaster_v2.NEF exists locally, downloading from GitHub Releases if missing."""
+    hald_nef = Path(hald_nef)
+    if hald_nef.is_file() and hald_nef.stat().st_size > 10_000_000:
+        return hald_nef
+    hald_nef.parent.mkdir(parents=True, exist_ok=True)
+    tmp_p = hald_nef.with_suffix('.NEF.part')
+    last_err = None
+    for url in HALD_NEF_URLS:
+        try:
+            print(f'[Setup] Downloading master Hald NEF (~37 MB) -> {hald_nef} ...')
+            urllib.request.urlretrieve(url, tmp_p)
+            if tmp_p.is_file() and tmp_p.stat().st_size > 10_000_000:
+                tmp_p.replace(hald_nef)
+                return hald_nef
+        except Exception as exc:
+            last_err = exc
+            if tmp_p.exists():
+                tmp_p.unlink()
+    raise FileNotFoundError(
+        f'Missing master Hald NEF: {hald_nef} (auto-download failed: {last_err}). '
+        'Please download Z30_HaldMaster_v2.NEF from GitHub Releases and put it in assets/.'
+    )
 
 
 def _find_saveprocess_via_registry() -> Path | None:
@@ -72,8 +103,7 @@ def render_np3_hald_headless(
     timeout: int = 180,
 ) -> Path:
     """Render master Hald NEF with an .NP3 sidecar to 16-bit uncompressed TIFF via NX Studio SaveProcess.exe."""
-    if not hald_nef.is_file():
-        raise FileNotFoundError(f'Missing master Hald NEF: {hald_nef}')
+    hald_nef = ensure_hald_master_nef(hald_nef)
     if not nksc_tpl.is_file():
         raise FileNotFoundError(f'Missing .nksc template: {nksc_tpl}')
 
@@ -156,8 +186,7 @@ def inject_np3_into_nksc(template_xml: str, np3_bytes: bytes) -> str:
 
 def prepare_nx_export_folder(np3_files: list[Path], export_dir: Path, hald_nef: Path, nksc_tpl: Path):
     """Copy master Hald NEF + generate pre-applied .nksc sidecars into export_dir."""
-    if not hald_nef.is_file():
-        raise FileNotFoundError(f'Missing master Hald NEF: {hald_nef}')
+    hald_nef = ensure_hald_master_nef(hald_nef)
     if not nksc_tpl.is_file():
         raise FileNotFoundError(f'Missing .nksc template: {nksc_tpl}')
 

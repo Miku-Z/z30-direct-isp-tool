@@ -11,6 +11,7 @@ Also supports explicit CLI paths:
 """
 import argparse
 import hashlib
+import subprocess
 import sys
 import tempfile
 import time
@@ -19,10 +20,36 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-if (ROOT / '.pydeps').is_dir():
-    sys.path.insert(0, str(ROOT / '.pydeps'))
+PYDEPS = ROOT / '.pydeps'
+if PYDEPS.is_dir():
+    sys.path.insert(0, str(PYDEPS))
 
-import numpy as np
+
+def _ensure_numpy():
+    try:
+        import numpy as np
+        return np
+    except ModuleNotFoundError:
+        print('[Setup] numpy not found; installing numpy into .pydeps/ ...')
+        PYDEPS.mkdir(parents=True, exist_ok=True)
+        try:
+            subprocess.check_call([
+                sys.executable, '-m', 'pip', 'install',
+                '--only-binary=:all:', '--disable-pip-version-check',
+                '--target', str(PYDEPS), 'numpy',
+            ])
+        except Exception as exc:
+            raise RuntimeError(
+                'Missing required dependency "numpy". Auto-install failed '
+                f'({exc}). Run: "{sys.executable}" -m pip install -r requirements.txt'
+            ) from exc
+        if str(PYDEPS) not in sys.path:
+            sys.path.insert(0, str(PYDEPS))
+        import numpy as np
+        return np
+
+
+np = _ensure_numpy()
 from z30_isp import (
     build_rgb65_isp_yf4_from_cube_text,
     evaluate_1kb_fit,
