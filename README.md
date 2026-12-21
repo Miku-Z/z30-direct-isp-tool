@@ -6,7 +6,11 @@
 
 生成的文件包含 EXPEED 6 MIPU 四级寄存器表（`CMAT` 3×3 色彩矩阵、`param+0x64` 65/129 点 RGB 曲线、32 扇区 `HS01` 色度矩阵和 `Y2C_GAIN` 亮度色度增益），**已原生合入 [WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30/pull/71) 官方主干（PR #71）**。使用最新官方固件即可直接加载到 `Photo LUT` 槽位（`\Z30\LUT\LUT01.YF4`–`LUT16.YF4`），取景、视频与静图均由机内原厂 ISP 直接渲染，不占用 64 MiB 查表内存池。
 
-> **与上游内置 `.NP3` 转换器的区别**：`wonder-lantern-z30` 官方 GUI 内置的 `np3_basis` 采用免 NX Studio 的 60 基向量线性叠加（零依赖、仅使用 `RG01 + HS01`），适合快捷直转；本工具采用 **NX Studio 4,930 色块采样 + 单级硬件探针标定的 EXPEED 6 管线模型 + 四级硬件（`CMAT + RG01 + HS01 + Y2C`）非线性联合优化**，产出的 1 KiB `.YF4` 与官方固件字节级通用，适合对强风格 `.NP3` 或任意 3D `.cube` 追求更高还原精度。
+> **双引擎说明（白盒 vs 黑盒）**：本仓库同时提供两套**完全物理隔离**的 `.NP3 -> 1 KiB .YF4` 管线，互不依赖、互不干扰：
+> - **黑盒管线（根目录 `convert.py` + `z30_isp/`，MIT 许可）**：依赖 Nikon NX Studio 渲染 4,930 色块母色卡，适用于**所有 `.NP3`（含传统基底）与任意 `.cube` 3D LUT**。
+> - **白盒管线（[`whitebox/`](whitebox/README.md)，MIT-NC 许可）**：纯 Python/NumPy 复现灵活色彩（Flexible Color, Base `0x20`）色彩管线，**0 依赖 NX Studio**，直接对连续无噪目标执行 5 轮 `HS01/MP01/RG01` 交替联合优化直出 `.YF4`（约 5s）或 `.cube`（约 0.3s），详见 [whitebox/README.md](whitebox/README.md)。
+>
+> **与上游内置 `.NP3` 转换器的区别**：`wonder-lantern-z30` 官方 GUI 内置的 `np3_basis` 采用免 NX Studio 的 60 基向量线性叠加（零依赖、仅使用 `RG01 + HS01`），适合快捷直转；本工具的黑盒引擎采用 **NX Studio 4,930 色块采样 + 单级硬件探针标定的 EXPEED 6 管线模型 + 四级硬件（`CMAT + RG01 + HS01 + Y2C`）非线性联合优化**，白盒引擎则对灵活色彩 `.NP3` 提供免外部软件的连续直出联合优化，产出的 1 KiB `.YF4` 均与官方固件字节级通用。
 
 ---
 
@@ -21,10 +25,20 @@ z30-direct-isp-tool/
 ├── run.bat                        # Windows 双击运行入口
 ├── convert.py                     # 命令行入口
 ├── requirements.txt               # 仅依赖 numpy
-├── z30_isp/
+├── z30_isp/                       # [黑盒] NX Studio 采样 + EXPEED 6 联合编译器
 │   ├── compiler.py                # EXPEED 6 Direct-ISP 硅片前向模型、联合优化求解器与 .YF4 打包
 │   ├── hald.py                    # 16-bit TIFF 色卡读取、3D LUT 重建、底座亮度对齐与 ΔE2000 评估
 │   └── nx_sidecar.py              # NX Studio .nksc 侧车生成
+├── whitebox/                      # [白盒 · 独立] 纯 Python/NumPy 灵活色彩引擎（0 依赖 NX Studio）
+│   ├── README.md                  # 白盒算法详细技术说明、基准与用法
+│   ├── LICENSE                    # MIT Non-Commercial License (MIT-NC)
+│   ├── requirements.txt           # 仅依赖 numpy>=1.24
+│   ├── whitebox_fc.py             # 灵活色彩白盒管线（v5.0.0-phase5-nonfc）
+│   ├── nonfc_ops.py               # 非 FC TLV 解析与 0x0b00 Hue 显式守卫
+│   ├── np3_to_yf4.py              # .NP3 -> 1 KiB .YF4 直出编译器（5 轮交替联合优化）
+│   ├── np3_to_cube.py             # .NP3 -> .cube 3D LUT CLI（17^3 / 33^3 / 65^3）
+│   └── assets/
+│       └── kaiji_fc_assets.npz    # 工作空间与 CLUT 静态常数表（843 KiB）
 ├── assets/
 │   ├── Z30_HaldMaster_v2.NEF      # 4,930 色块 Z30 标准母色卡
 │   ├── z30_std_v2_base.npz        # 预提取的 Z30 Standard 基准色块表
