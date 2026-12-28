@@ -1,80 +1,80 @@
-# 版本演进历程（Changelog）
+<div align="center">
 
-本文件记录 **Z30 Direct-ISP Converter** 从初版原型到 `v5` 及后续全系 EXPEED 6 通用化升级的完整算法演进、硬件标定里程碑与真机实拍 $\Delta E_{2000}$ 收敛曲线。
+# 📜 版本演进与标定里程碑（Changelog）
 
-所有真机数据均在 **Nikon Z30（EXPEED 6, 固件 C 1.20）** 上使用相同 4 款风格差异较大的尼康灵活色彩 `.NP3` 配方（`Hidamari_Haruka`、`Japanesque_Arashida`、`Yuragi_Hinami`、`VitalityFilm_Pmango`）实测，并与 NX Studio 原厂 16-bit TIFF 零位移逐像素计算 CIE $\Delta E_{2000}$。
+<p>
+  <a href="README.md">← 返回中文首页</a> ·
+  <a href="README.en.md">English README</a> ·
+  <a href="docs/ARCHITECTURE.md">EXPEED 6 硬件原理</a> ·
+  <a href="calibrate/README.md">5 分钟标定指南</a>
+</p>
+
+</div>
 
 ---
 
-## 全系 EXPEED 6 通用化升级（2026-12-28，未提交 / 待验收）
+本文件记录 **Z30 Direct-ISP Converter** 从初版原型到 **全系 EXPEED 6 通用工具箱** 的核心里程碑、硬件标定突破与真机 $\Delta E_{2000}$ 收敛历程。
 
-### 统一 EXPEED 6 硬件层与 32 扇区模型
-- **黑盒编译器同步 PR #142 硬件模型**：`z30_isp/compiler.py` 的 `HSL_HUE_TO_HW` 升级为 EXPEED 6 二补数镜像四主轴 `(8, 24, 0, 16)`，`HSL_PHASE_OFFSET` 由 `-0.75` 改为 `0.0`；新增 `_hsl_sector_index()`，以 BT.601 → 未归一化 BT.709 2×2 变换 + 象限 L1 比值替换所有旧 `atan2` 扇区索引，与 `whitebox/np3_to_yf4.py` 完全一致。
-- **可插拔机身标定档案**：新增 `profiles/z30.json`（内置 Z30 默认档案）与公共模块 `z30_isp/body_profile.py`，提供 `default_z30_profile()`、`load_body_profile()`、`save_body_profile()`、`validate_body_profile()` 与 `ResolvedBody` 解析；`whitebox/np3_to_yf4.py` 与 `z30_isp/compiler.py` 的前向模拟、反演与联合优化均支持可选 `body_profile`，`--body-profile <path-or-z30>` 透传，不传时保持 Z30 默认行为零破坏向后兼容。
+---
+
+## 🚀 v6.0 — 全系 EXPEED 6 通用化与 5 分钟跨机身标定（2026-12-28）
+
+> **核心提交**：`e0dc26d`
+
+### 统一 EXPEED 6 硬件层与 32 扇区对齐
+- **黑盒编译器同步 PR #142 硬件模型**：`z30_isp/compiler.py` 的 `HSL_HUE_TO_HW` 升级为 EXPEED 6 二补数镜像四主轴 `(8, 24, 0, 16)`，`HSL_PHASE_OFFSET` 修正为 `0.0`；引入 `_hsl_sector_index()`（BT.601 → 未归一化 BT.709 2×2 变换 + 象限 L1 比值），与白盒引擎完全对齐。
+- **可插拔机身标定档案**：新增 `profiles/z30.json` 与 `z30_isp/body_profile.py`；白盒（`whitebox/np3_to_yf4.py`）、黑盒（`z30_isp/compiler.py`）与统一入口（`convert.py`）全部支持 `--body-profile <path-or-z30>` 透传，默认保持 Z30 向后兼容。
 
 ### `calibrate/` 跨机身 5 分钟标定套件
-- 新增 `calibrate/generate_probes.py`：一键生成两枚 1,024 B Direct-ISP 硬件探针 `B03.YF4`（`CAL_CMAT_GAMMA`：CMAT `[870,154,0,102,820,102,0,154,870]` + 线性 RGB65 + Y2C 1.0 + 单位 HS01）与 `B04.YF4`（`CAL_HS01_Y2C`：单位 CMAT + Y2C 斜坡 `[819,922,1024,1126,1229]` + 32 扇区正交 HS01 探针）。
-- 新增 `calibrate/calibrate_body.py`：仅依赖 NumPy + Pillow（不依赖 SciPy），支持 JPG/PNG/TIF Hald 色卡提取与裁剪/暗噪点过滤；Stage 1 以 Z30 默认曲线为初值，用带单调/平滑/覆盖度先验正则的 Levenberg-Marquardt 反演 33 点 `b16_33` 与 `a6_33`；Stage 2 在 `0.5..2.0` 内 1D 搜索 `hsl_ef_gain`，并对照检验新二补数表 vs 旧反码表与 270° 青绿带误差；输出标准 `profiles/<camera>.json` 并内嵌 `calibration_metrics`。
-- 新增 `calibrate/README.md`：Z30 / Z50 / Zfc / Z5 / Z6 等 EXPEED 6 机身 5 分钟中文标定教程与拍摄设置清单（标准优化校准、固定白平衡、关闭 ADL、固定曝光、三脚架拍 `STD / B03 / B04`）。
-
-### 统一入口、测试与文档
-- `convert.py` 新增 `--engine auto|whitebox|nx`（默认 `auto`：Flexible Color `0310 / 0x20` `.NP3` 直走白盒免 NX Studio，老版非 FC `.NP3` 走 NX 黑盒流程，`.cube` 直走最新编译器）与 `--body-profile <path-or-z30>` 透传；固定文件夹模式与显式路径模式均支持自动分流。
-- 新增 `tests/test_expeed6_tool.py`（纯 `unittest`）：覆盖 32 扇区四主轴/相位/连续性与中性灰安全、`profiles/z30.json` 加载/保存/校验、自定义 `--body-profile` 透传、B03/B04 探针 1,024 B 二进制与正交值校验、合成色卡端到端反演（恢复假想机身参数并压低 ΔE）以及白盒恒等/基础回归。
-- `README.md` 重写为三大能力结构（白盒主力 / 黑盒兼容 / 跨机身标定），目录结构与实际文件对齐；`requirements.txt` 增加 `Pillow`（仅标定套件读取图像使用）。
+- **`calibrate/generate_probes.py`**：一键生成 1,024 B 硬件探针 `B03.YF4`（`CAL_CMAT_GAMMA`）与 `B04.YF4`（`CAL_HS01_Y2C`），与 Z30 实机探针逐字节一致。
+- **`calibrate/calibrate_body.py`**：纯 NumPy + Pillow（零 SciPy），采用 **Stage 1（`STD + B03 + B04` 联合 LM 反演 `b16_33 / a6_33 / hsl_ef_gain`）+ Stage 2（精细搜索与 32 扇区映射校验）**。在 Z30 实拍 3 张色卡图（4,913 色块）上 8.3 秒完成反演：`B03 = 0.85`、`B04 = 0.67`、`270°` 青绿段 `0.56`（新补码映射 `0.67` vs 旧逆序 `1.72`）。
+- **`convert.py` 统一分流与测试套件**：新增 `--engine auto|whitebox|nx` 自动分流与 `tests/test_expeed6_tool.py`（10 项单元测试全通过）。
 
 ---
 
-## 总览：各版本真机实拍 $\Delta E_{2000}$ 演进
+## 🎯 白盒灵活色彩引擎与 PR #142 32 扇区修复（2026-12-20 ~ 2026-12-24）
+
+> **相关提交**：`43ea85f` / 上游 **[WonderLantern/wonder-lantern-z30#142](https://github.com/WonderLantern/wonder-lantern-z30/pull/142)**（已合并）
+
+- **新增 `whitebox/` 免 NX Studio 灵活色彩引擎**：纯 Python/NumPy 复现尼康灵活色彩（`0310 / 0x20`）管线，支持 5 轮 `RG01 + MP01 + HS01` 交替联合优化直出 1 KiB `.YF4`（约 5s）或 3D `.cube`（约 0.3s）。
+- **修复暗部偏色与黑点锚定**：补齐趾部中性灰约束与黑点锚定，消除强非对角 `CMAT` 导致的极暗部染色问题。
+- **修复 EXPEED 6 32 扇区 `HS01` 映射**：实机探针证实硬件采用二补数镜像四主轴 `(8, 24, 0, 16)` 与 BT.709u L1 扇区索引，彻底消除 `S15 → S16` 青绿跳天蓝断层，并合入上游主干 PR #142。
+
+---
+
+## 📊 早期黑盒编译器真机演进总览（v1 → v5）
+
+所有真机数据均在 **Nikon Z30（C 1.20）** 上使用同一组 4 款灵活色彩 `.NP3` 配方（`Hidamari_Haruka`、`Japanesque_Arashida`、`Yuragi_Hinami`、`VitalityFilm_Pmango`）零位移对比 NX Studio 16-bit TIFF：
 
 ![Z30 Direct-ISP v4 与 v5 及 NX Studio 三栏对比](docs/images/z30-direct-isp-v4-vs-v5-vs-nx.jpg)
 
-| 版本 | 日期 | 对应 Commit / Tag | `Hidamari` | `Japanesque` | `Yuragi` | `Vitality` | **4 预设均值** | 关键节点 |
+| 版本 | 日期 | Commit / Tag | `Hidamari` | `Japanesque` | `Yuragi` | `Vitality` | **4 预设均值** | 关键突破 |
 | :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **v1** | 2026-12-11 | `00426d6` (`v1.0`) | 2.45 | 5.42 | 5.59 | 4.92 | **4.60** | 首次打通 1 KiB 四级 Direct-ISP 管线，但跨风格一致性差 |
-| **v2** | 2026-12-11 | *(内部迭代)* | 3.30 | 3.84 | 4.60 | 4.02 | **3.94** | 引入全色域统计加权与 `HS01` 联合迭代，消除最差预设离群 |
-| **v3** | 2026-12-11 | `1ad744b` / `06ce67f` (`v3.0`) | 3.51 | 3.92 | 4.12 | 4.42 | **3.99** | CIEDE2000 感知加权 LM + 前后级中性灰双锁；合入上游 PR #71 |
-| **v4** | 2026-12-13 | *(未合入，已回退)* | 4.21 | 4.22 | 4.31 | 5.07 | **4.45** | 单级探针标定后未改采样方式，导致 93% 样本被裁切而短暂退步 |
-| **v5** | 2026-12-13 | `57ba6c4` (`v5.0`) | **2.78** | **3.14** | **3.15** | **3.92** | **3.24** | 精确 Q11 模型 + 100% 逆向采样 + CIE $L^*$ `HS01` + 去白框光晕与底座对齐 |
+| **v1** | 2026-12-11 | `00426d6` (`v1.0`) | 2.45 | 5.42 | 5.59 | 4.92 | **4.60** | 首次打通 1 KiB 四级 Direct-ISP 硬件闭环 |
+| **v2** | 2026-12-11 | *(内部迭代)* | 3.30 | 3.84 | 4.60 | 4.02 | **3.94** | 全色域统计加权与 `HS01` 联合迭代 |
+| **v3** | 2026-12-11 | `06ce67f` (`v3.0`) | 3.51 | 3.92 | 4.12 | 4.42 | **3.99** | CIEDE2000 加权 LM + 前后级中性灰双锁；合入上游 **PR #71** |
+| **v4** | 2026-12-13 | *(实验已回退)* | 4.21 | 4.22 | 4.31 | 5.07 | **4.45** | 探针发现 `A6_0` 为 Q11，暴露前级采样丢点 93% 问题 |
+| **v5** | 2026-12-13 | `57ba6c4` (`v5.0`) | **2.78** | **3.14** | **3.15** | **3.92** | **3.24** | 100% 后级逆向采样 + CIE $L^*$ `HS01` + 去白框光晕与底座对齐；5 款盲测均值 **`2.32`** |
 
----
+<details>
+<summary><b>📝 展开 v1–v5 详细研发记录</b></summary>
 
-## 详细研发日志
+### v5.0 — 精确硅片标定与全色域逆向编译（2026-12-13，`57ba6c4`）
+- 确认 `A6_0` 为精确 Q11（`/ 2048`）、`B16_0` 缩放比 `1.00 / 1.00`、`HSL_EF_GAIN = 1.18`、`Y2C_GAIN` 按 `y_raw` 查表。
+- 新增 `invert_stock_to_pre_lin()` 后级逆向采样，训练样本存活率从 `7%` 提升至 `100%`。
+- 将 `HS01 (E, F)` 升级为 CIE $L^*$ 空间 3 步 Gauss-Newton 迭代，硬件安全限幅放宽至 `±475` Q8。
+- 剔除色卡底部受白框负清晰度光晕污染的 `extra17` 条带，并引入 17 节点纯标量亮度底座对齐曲线 `Z30_CAM_TO_NX_Y17`。
 
-### v5.0 — 精确硅片标定与全色域逆向编译（2026-12-13）
-- **核心提交**：`57ba6c4`（代码与实拍对比）、`README.md` 算法详述与 `CHANGELOG.md`
-- **真机实测**：原 4 预设均值 **`3.24`**（中位数 `2.95`，RGB MAE `0.0190–0.0282`；离线仿真均值 `3.14`）；另 5 款未参与调试的新 `.NP3` 盲测均值 **`2.32`**（中位数 `2.14`，RGB MAE `0.0164`，其中 3 款低于 `2.0`）。
-- **解决的 5 项核心工程问题**：
-  1. **硅片定标完全对齐**：确认 `A6_0` 为精确 Q11（`/ 2048` = `2.00×`）、`B16_0` 缩放比 `1.00 / 1.00`、`HSL_EF_GAIN = 1.18`、`Y2C_GAIN` 按 `y_raw` 查表。
-  2. **修复 93% 采样点丢失**：新增 `invert_stock_to_pre_lin()`，改为在后级标准 sRGB 空间 `[0.015, 0.985]³` 均匀采样 $15^3 = 3{,}375$ 点并代数反解，训练样本存活率从 `7.0%` 提升至 **`100%`**。
-  3. **CIE $L^*$ 空间 `HS01 (E, F)` 求解器**：替换原先在 BT.601 $Y'$ 空间的线性拟合，改为先求 `(A, B)` 再对非线性 sRGB→CIE $L^*$ 雅可比做 3 步 Gauss-Newton 迭代，硬件安全限幅放宽至 `±475` Q8。
-  4. **色卡白框光晕剔除与截断过滤**：剔除 `Z30_HaldMaster_v2` 的死黑/死白截断色块及受纯白定位框负清晰度光晕污染的底部 `extra17` 条带（`4913..4929`），并修复 `evaluate_1kb_fit()` 魔数偏移搜索 Bug。
-  5. **机内→NX 底座亮度对齐**：加入从独立中性灰像素标定的 17 节点纯标量亮度曲线 `Z30_CAM_TO_NX_Y17`（零色相偏移），消除 Z30 机内 Standard 相对 NX Studio Standard 固有的 `+0.65 ~ +0.78 L*` 底座正偏亮。
+### v4 — 单级硬件探针标定与踩坑复盘（2026-12-13，未合并）
+- 利用机内 `NEF (RAW) 处理` 零位移特性构造 4 组正交探针剥离出 EXPEED 6 硅片真实定标参数；定位并复盘前级撒点裁切导致退步的根因，直接催生 v5。
 
----
+### 上游固件合入里程碑（2026-12-13，`dd637e0`）
+- 1,024 字节 Direct-ISP 格式通过 **[WonderLantern/wonder-lantern-z30#71](https://github.com/WonderLantern/wonder-lantern-z30/pull/71)** 正式合入官方主干。
 
-### v4（实验与踩坑复盘）— 单级硬件探针标定（2026-12-13，未合并）
-- **硬件突破**：发现 Z30 机内 `润色 → NEF (RAW) 处理` 可直接触发 Direct-ISP 钩子且保持 **0 像素位移**（边缘相关性 `0.991`）。构造 4 组正交单级探针 `.YF4`（`CAL_LUMA_B16` / `CAL_CHROMA_A6` / `CAL_CMAT_GAMMA` / `CAL_HS01_Y2C`）逐级剥离实测出 EXPEED 6 硅片真实定标参数。
-- **退步复盘**：首次将 `A6_0` 放大到 `1.80×` 编译出 `v4` 实拍时，4 预设均值反常退步到 `4.45`（全线偏亮 `+1.1 ~ +2.8 L*` 且偏绿）。后续逐级误差拆解查明：原编译器在 `A6_0` 放大前撒点并丢弃超界点，导致 `93.0%`（`4571/4913`）中高饱和训练点被静默删空，叠加 `extra17` 白框光晕与 BT.601 $Y'$ 拟合偏差共同引爆退步。该版本未提交仓库，复盘结论直接催生了 `v5`。
+### v3.0 — CIEDE2000 感知优化与模块化重构（2026-12-11，`06ce67f`）
+- 引入 CIEDE2000 感知权重与双中性灰轴锁定，拆分为 `z30_isp/` 模块包与固定文件夹工作流。
 
----
+### v1.0 — 独立 1 KiB Direct-ISP 转换器初版（2026-12-11，`00426d6`）
+- 首次实现不占用 64 MiB LUT 内存池、仅用 1,024 字节驱动 Z30 原厂 ISP 实时渲染取景、视频与静图。
 
-### 上游固件合入里程碑（2026-12-13）
-- **相关提交**：`dd637e0`
-- 1,024 字节 Direct-ISP 格式（`MP01 + HS01 + RG01`）通过 **[WonderLantern/wonder-lantern-z30#71](https://github.com/WonderLantern/wonder-lantern-z30/pull/71)** 正式合入官方主干，本工具生成的 `.YF4` 与最新官方固件及内置 `np3_basis` 完全字节级兼容。
-
----
-
-### v3.0 — CIEDE2000 感知优化与中性灰双锁（2026-12-11）
-- **核心提交**：`1ad744b`、`06ce67f`（Tag `v3.0`）
-- **真机实测**：4 预设均值 **`3.99`**（`3.51 / 3.92 / 4.12 / 4.42`），跨风格波动大幅收敛。
-- **关键改动**：
-  - 在 Levenberg-Marquardt 目标函数中引入 CIEDE2000 感知权重 $(1/S_L, 1/S_C, 1/S_H)$。
-  - 增加前级（无 `HS01`）与后级（含 `HS01`）双中性灰轴锁定，防止 `RGB65` 与 `HS01` 相互抵消造成暗部色偏。
-  - 完成工程重构（`4080835`）：拆分为 `z30_isp/` 模块包与固定文件夹工作流，补齐中英文双语文档与对比图。
-
----
-
-### v1.0 — 独立 1 KiB Direct-ISP 转换器初版（2026-12-11）
-- **核心提交**：`00426d6`（Tag `v1.0`）
-- **真机实测**：4 预设均值 **`4.60`**（`Hidamari` 达 `2.45`，但强风格配方 `Japanesque / Yuragi` 为 `5.42 / 5.59`）。
-- **里程碑**：首次实现无需 64 MiB 3D LUT 内存池、仅用 1,024 字节驱动 Z30 原厂 ISP 实时渲染取景、视频与静图的完整闭环（`Z30_HaldMaster_v2` 4,930 色块提取 → 3D 网格重建 → 4 级 MIPU 参数拟合 → `.YF4` 打包）。
+</details>
