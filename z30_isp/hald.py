@@ -282,7 +282,7 @@ def tiff_to_cube_text(src_tif: Path, title: str, base_cache, apply_cam2nx: bool 
     return '\n'.join(lines) + '\n', L33, holdout_str
 
 
-def evaluate_1kb_fit(yf4_path: Path, cube33: np.ndarray):
+def evaluate_1kb_fit(yf4_path: Path, cube33: np.ndarray, body_profile=None):
     raw = yf4_path.read_bytes()
     o_mp, o_hs, o_rg = ic.MIPU_BLOCK_OFFSET, ic.HSL_BLOCK_OFFSET, ic.YF4_HEADER_BYTES
     if raw[o_mp:o_mp + 4] != b'MP01' or raw[o_rg:o_rg + 4] != b'RG01':
@@ -302,9 +302,9 @@ def evaluate_1kb_fit(yf4_path: Path, cube33: np.ndarray):
     u_s = np.linspace(0.015, 0.985, 13)
     B, G, R = np.meshgrid(u_s, u_s, u_s, indexing='ij')
     st = np.stack((R, G, B), axis=-1).reshape(-1, 3)
-    pre_lin = ic.invert_stock_to_pre_lin(st)
+    pre_lin = ic.invert_stock_to_pre_lin(st, body_profile=body_profile)
     tgt = ic.trilinear_cube_numpy(cube33, st)
-    pred = ic.b16_forward_rgb65_hsl(pre_lin, c65, cmat_6, y2c_5, sectors)
+    pred = ic.b16_forward_rgb65_hsl(pre_lin, c65, cmat_6, y2c_5, sectors, body_profile=body_profile)
     w = ic.photo_weight(st)
     de = delta_e2000(ic.srgb_to_lab(pred), ic.srgb_to_lab(tgt))
     return float(np.average(de, weights=w)), float(np.median(de)), float(np.percentile(de, 95))

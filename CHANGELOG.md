@@ -1,8 +1,26 @@
 # 版本演进历程（Changelog）
 
-本文件记录 **Z30 Direct-ISP Converter** 从初版原型到 `v5` 的完整算法演进、硬件标定里程碑与真机实拍 $\Delta E_{2000}$ 收敛曲线。
+本文件记录 **Z30 Direct-ISP Converter** 从初版原型到 `v5` 及后续全系 EXPEED 6 通用化升级的完整算法演进、硬件标定里程碑与真机实拍 $\Delta E_{2000}$ 收敛曲线。
 
 所有真机数据均在 **Nikon Z30（EXPEED 6, 固件 C 1.20）** 上使用相同 4 款风格差异较大的尼康灵活色彩 `.NP3` 配方（`Hidamari_Haruka`、`Japanesque_Arashida`、`Yuragi_Hinami`、`VitalityFilm_Pmango`）实测，并与 NX Studio 原厂 16-bit TIFF 零位移逐像素计算 CIE $\Delta E_{2000}$。
+
+---
+
+## 全系 EXPEED 6 通用化升级（2026-12-28，未提交 / 待验收）
+
+### 统一 EXPEED 6 硬件层与 32 扇区模型
+- **黑盒编译器同步 PR #142 硬件模型**：`z30_isp/compiler.py` 的 `HSL_HUE_TO_HW` 升级为 EXPEED 6 二补数镜像四主轴 `(8, 24, 0, 16)`，`HSL_PHASE_OFFSET` 由 `-0.75` 改为 `0.0`；新增 `_hsl_sector_index()`，以 BT.601 → 未归一化 BT.709 2×2 变换 + 象限 L1 比值替换所有旧 `atan2` 扇区索引，与 `whitebox/np3_to_yf4.py` 完全一致。
+- **可插拔机身标定档案**：新增 `profiles/z30.json`（内置 Z30 默认档案）与公共模块 `z30_isp/body_profile.py`，提供 `default_z30_profile()`、`load_body_profile()`、`save_body_profile()`、`validate_body_profile()` 与 `ResolvedBody` 解析；`whitebox/np3_to_yf4.py` 与 `z30_isp/compiler.py` 的前向模拟、反演与联合优化均支持可选 `body_profile`，`--body-profile <path-or-z30>` 透传，不传时保持 Z30 默认行为零破坏向后兼容。
+
+### `calibrate/` 跨机身 5 分钟标定套件
+- 新增 `calibrate/generate_probes.py`：一键生成两枚 1,024 B Direct-ISP 硬件探针 `B03.YF4`（`CAL_CMAT_GAMMA`：CMAT `[870,154,0,102,820,102,0,154,870]` + 线性 RGB65 + Y2C 1.0 + 单位 HS01）与 `B04.YF4`（`CAL_HS01_Y2C`：单位 CMAT + Y2C 斜坡 `[819,922,1024,1126,1229]` + 32 扇区正交 HS01 探针）。
+- 新增 `calibrate/calibrate_body.py`：仅依赖 NumPy + Pillow（不依赖 SciPy），支持 JPG/PNG/TIF Hald 色卡提取与裁剪/暗噪点过滤；Stage 1 以 Z30 默认曲线为初值，用带单调/平滑/覆盖度先验正则的 Levenberg-Marquardt 反演 33 点 `b16_33` 与 `a6_33`；Stage 2 在 `0.5..2.0` 内 1D 搜索 `hsl_ef_gain`，并对照检验新二补数表 vs 旧反码表与 270° 青绿带误差；输出标准 `profiles/<camera>.json` 并内嵌 `calibration_metrics`。
+- 新增 `calibrate/README.md`：Z30 / Z50 / Zfc / Z5 / Z6 等 EXPEED 6 机身 5 分钟中文标定教程与拍摄设置清单（标准优化校准、固定白平衡、关闭 ADL、固定曝光、三脚架拍 `STD / B03 / B04`）。
+
+### 统一入口、测试与文档
+- `convert.py` 新增 `--engine auto|whitebox|nx`（默认 `auto`：Flexible Color `0310 / 0x20` `.NP3` 直走白盒免 NX Studio，老版非 FC `.NP3` 走 NX 黑盒流程，`.cube` 直走最新编译器）与 `--body-profile <path-or-z30>` 透传；固定文件夹模式与显式路径模式均支持自动分流。
+- 新增 `tests/test_expeed6_tool.py`（纯 `unittest`）：覆盖 32 扇区四主轴/相位/连续性与中性灰安全、`profiles/z30.json` 加载/保存/校验、自定义 `--body-profile` 透传、B03/B04 探针 1,024 B 二进制与正交值校验、合成色卡端到端反演（恢复假想机身参数并压低 ΔE）以及白盒恒等/基础回归。
+- `README.md` 重写为三大能力结构（白盒主力 / 黑盒兼容 / 跨机身标定），目录结构与实际文件对齐；`requirements.txt` 增加 `Pillow`（仅标定套件读取图像使用）。
 
 ---
 

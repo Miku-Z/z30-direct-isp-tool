@@ -1,16 +1,20 @@
-# Z30 Direct-ISP Converter
+# Z30 Direct-ISP Converter（全系 EXPEED 6 通用版）
 
 简体中文 | [English](#english) | [版本演进 (Changelog)](CHANGELOG.md)
 
-离线将尼康灵活色彩 `.NP3`（Flexible Color）或 3D `.cube` 编译为 **1,024 字节** 的 Nikon Z30（EXPEED 6, C 1.20）硬件直出 `.YF4` 文件。
+离线将尼康灵活色彩 `.NP3`（Flexible Color）、传统 `.NP3` 或 3D `.cube` 编译为 **1,024 字节** 的 Nikon EXPEED 6 硬件直出 `.YF4` 文件（Z30 已实机验证，支持通过机身标定档案扩展至 Z50 / Zfc / Z5 / Z6 / Z6 II / Z7 / Z7 II 等 EXPEED 6 机身）。
 
 生成的文件包含 EXPEED 6 MIPU 四级寄存器表（`CMAT` 3×3 色彩矩阵、`param+0x64` 65/129 点 RGB 曲线、32 扇区 `HS01` 色度矩阵和 `Y2C_GAIN` 亮度色度增益），**已原生合入 [WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30/pull/71) 官方主干（PR #71）**。使用最新官方固件即可直接加载到 `Photo LUT` 槽位（`\Z30\LUT\LUT01.YF4`–`LUT16.YF4`），取景、视频与静图均由机内原厂 ISP 直接渲染，不占用 64 MiB 查表内存池。
 
-> **双引擎说明（白盒 vs 黑盒）**：本仓库同时提供两套**完全物理隔离**的 `.NP3 -> 1 KiB .YF4` 管线，互不依赖、互不干扰：
-> - **黑盒管线（根目录 `convert.py` + `z30_isp/`，MIT 许可）**：依赖 Nikon NX Studio 渲染 4,930 色块母色卡，适用于**所有 `.NP3`（含传统基底）与任意 `.cube` 3D LUT**。
-> - **白盒管线（[`whitebox/`](whitebox/README.md)，MIT-NC 许可）**：纯 Python/NumPy 复现灵活色彩（Flexible Color, Base `0x20`）色彩管线，**0 依赖 NX Studio**，直接对连续无噪目标执行 5 轮 `HS01/MP01/RG01` 交替联合优化直出 `.YF4`（约 5s）或 `.cube`（约 0.3s），详见 [whitebox/README.md](whitebox/README.md)。
+## 三大能力
+
+1. **白盒免工坊 `.NP3 -> 1 KiB .YF4`（主力）**：统一入口 `convert.py --engine auto` 自动识别 Flexible Color（`0310 / 0x20`）`.NP3`，直接走 [`whitebox/`](whitebox/README.md) 纯 Python/NumPy 复现管线，**0 依赖 NX Studio**，对连续无噪目标执行 5 轮 `HS01/MP01/RG01` 交替联合优化直出 `.YF4`（约 5s）或 `.cube`（约 0.3s）。
+2. **黑盒 / `.cube` 转换（全兼容）**：根目录 `convert.py` + `z30_isp/` 支持任意 3D `.cube`、导出 TIFF 与传统非 Flexible Color `.NP3`（通过 NX Studio 4,930 色块母色卡或手动导出 TIFF 工作流），同样编译为 1 KiB `.YF4`。
+3. **跨机身 5 分钟标定套件**：[`calibrate/`](calibrate/README.md) 提供两枚 1,024 B 硬件探针（`B03.YF4` / `B04.YF4`）与自标定脚本，只需拍摄 `STD` / `B03` / `B04` 三张 Hald 色卡图，即可反演任意 EXPEED 6 机身的 `b16_33`、`a6_33` 与 `hsl_ef_gain`，输出标准 `profiles/<camera>.json` 并自动用于白盒与黑盒编译（详见 [calibrate/README.md](calibrate/README.md)）。
+
+> **白盒 / 黑盒统一硬件层**：`profiles/z30.json` 为内置 Z30 默认标定档案，包含 33 点 `b16_33`/`a6_33`、32 扇区 `hsl_hue_to_hw`、`hsl_ef_gain`、`hsl_phase_offset`、`hsl_max_norm` 与 BT.709 2×2 色彩差矩阵。`whitebox/np3_to_yf4.py`、`z30_isp/compiler.py` 与 `convert.py` 均支持 `--body-profile <path-or-z30>` 透传；不传时沿用 Z30 默认值，保持完全向后兼容。
 >
-> **与上游内置 `.NP3` 转换器的区别**：`wonder-lantern-z30` 官方 GUI 内置的 `np3_basis` 采用免 NX Studio 的 60 基向量线性叠加（零依赖、仅使用 `RG01 + HS01`），适合快捷直转；本工具的黑盒引擎采用 **NX Studio 4,930 色块采样 + 单级硬件探针标定的 EXPEED 6 管线模型 + 四级硬件（`CMAT + RG01 + HS01 + Y2C`）非线性联合优化**，白盒引擎则对灵活色彩 `.NP3` 提供免外部软件的连续直出联合优化，产出的 1 KiB `.YF4` 均与官方固件字节级通用。
+> **与上游内置 `.NP3` 转换器的区别**：`wonder-lantern-z30` 官方 GUI 内置的 `np3_basis` 采用免 NX Studio 的 60 基向量线性叠加（零依赖、仅使用 `RG01 + HS01`），适合快捷直转；本工具的白盒引擎对灵活色彩 `.NP3` 提供免外部软件的连续直出联合优化，黑盒引擎采用 **NX Studio 4,930 色块采样 + 硬件探针标定的 EXPEED 6 管线模型 + 四级硬件（`CMAT + RG01 + HS01 + Y2C`）非线性联合优化**，产出的 1 KiB `.YF4` 均与官方固件字节级通用。
 
 ---
 
@@ -18,18 +22,30 @@
 
 ```text
 z30-direct-isp-tool/
-├── input_np3/                     # 放入待转换的 .NP3 文件
-├── nx_export/                     # 生成待导出的 .NEF 与侧车；NX Studio 导出的 TIFF 放回这里
-├── input_cube/                    # 放入待转换的 .cube 文件
-├── output_yf4/                    # 输出的 LUT01.YF4 ~ LUT16.YF4
+├── README.md                      # 项目总览（中文 + English）
+├── CHANGELOG.md                   # 版本演进与标定日志
+├── LICENSE                        # MIT License
 ├── run.bat                        # Windows 双击运行入口
-├── convert.py                     # 命令行入口
-├── requirements.txt               # 仅依赖 numpy
-├── z30_isp/                       # [黑盒] NX Studio 采样 + EXPEED 6 联合编译器
-│   ├── compiler.py                # EXPEED 6 Direct-ISP 硅片前向模型、联合优化求解器与 .YF4 打包
+├── convert.py                     # 统一 CLI 入口（--engine auto|whitebox|nx + --body-profile）
+├── requirements.txt               # numpy + Pillow（标定套件读取 JPG/PNG/TIF）
+├── input_np3/                     # 放入待转换的 .NP3 文件（保留 .gitkeep）
+├── nx_export/                     # 传统 .NP3 的 NX Studio 侧车/TIFF 工作目录（保留 .gitkeep）
+├── input_cube/                    # 放入待转换的 .cube 文件（保留 .gitkeep）
+├── output_yf4/                    # 输出的 LUT01.YF4 ~ LUT16.YF4（保留 .gitkeep）
+├── profiles/
+│   └── z30.json                   # 内置 Z30 EXPEED 6 默认机身硬件标定档案
+├── calibrate/                     # [跨机身标定套件] 两枚探针 + 5 分钟自标定
+│   ├── README.md                  # Z30/Z50/Zfc/Z5/Z6 拍摄设置与 5 分钟标定教程
+│   ├── __init__.py                # 标定套件包初始化
+│   ├── generate_probes.py         # 生成 1,024 B B03.YF4 / B04.YF4 标准探针
+│   └── calibrate_body.py          # 纯 NumPy+PIL 反演 b16_33 / a6_33 / hsl_ef_gain
+├── z30_isp/                       # [黑盒 + 公共硬件层] 统一 EXPEED 6 编译器
+│   ├── __init__.py                # 包导出
+│   ├── body_profile.py            # 机身档案加载/保存/格式校验与 ResolvedBody 解析
+│   ├── compiler.py                # EXPEED 6 Direct-ISP 前向模型、联合优化求解器与 .YF4 打包
 │   ├── hald.py                    # 16-bit TIFF 色卡读取、3D LUT 重建、底座亮度对齐与 ΔE2000 评估
 │   └── nx_sidecar.py              # NX Studio .nksc 侧车生成
-├── whitebox/                      # [白盒 · 独立] 纯 Python/NumPy 灵活色彩引擎（0 依赖 NX Studio）
+├── whitebox/                      # [白盒 · 主力] 纯 Python/NumPy 灵活色彩引擎（0 依赖 NX Studio）
 │   ├── README.md                  # 白盒算法详细技术说明、基准与用法
 │   ├── LICENSE                    # MIT Non-Commercial License (MIT-NC)
 │   ├── requirements.txt           # 仅依赖 numpy>=1.24
@@ -43,9 +59,14 @@ z30-direct-isp-tool/
 │   ├── Z30_HaldMaster_v2.NEF      # 4,930 色块 Z30 标准母色卡
 │   ├── z30_std_v2_base.npz        # 预提取的 Z30 Standard 基准色块表
 │   └── z30_hald_v2_template.nksc  # NX Studio 侧车模板
-└── docs/
-    └── images/
-        └── z30-direct-isp-vs-nx-studio.jpg
+├── tests/
+│   └── test_expeed6_tool.py       # 纯 unittest 回归与合成色卡端到端标定测试
+├── docs/
+│   └── images/
+│       ├── z30-direct-isp-v4-vs-v5-vs-nx.jpg
+│       ├── z30-direct-isp-v5-blind-test.jpg
+│       └── z30-direct-isp-vs-nx-studio.jpg
+└── .gitignore                     # Git 忽略规则
 ```
 
 ---
@@ -54,29 +75,50 @@ z30-direct-isp-tool/
 
 ### 前置条件
 
-- Python 3.10+，执行 `pip install -r requirements.txt` 安装 `numpy`。
-- 转换 `.NP3` 需要本机安装 **Nikon NX Studio**，并从 [GitHub Releases](https://github.com/Miku-Z/z30-direct-isp-tool/releases) 下载母色卡 `Z30_HaldMaster_v2.NEF` 放到 `assets/Z30_HaldMaster_v2.NEF`；转换 `.cube` 不需要。
-- 相机端刷入包含 [PR #71](https://github.com/WonderLantern/wonder-lantern-z30/pull/71) 的最新版 WonderLantern Z30 固件，优化校准设为 **标准（Standard）**，动态 D-Lighting 设为 **关闭**。
+- Python 3.10+，执行 `pip install -r requirements.txt` 安装 `numpy` 与 `Pillow`（`Pillow` 仅标定套件读取 JPG/PNG/TIF 时使用；编译本身仅需 `numpy`）。
+- **白盒主力管线（Flexible Color `0310 / 0x20` `.NP3`）** 与 `.cube` 转换**不需要 NX Studio**。
+- 只有传统非 Flexible Color `.NP3` 走黑盒 NX Studio 工作流时才需要本机安装 **Nikon NX Studio**，并从 [GitHub Releases](https://github.com/Miku-Z/z30-direct-isp-tool/releases) 下载母色卡 `Z30_HaldMaster_v2.NEF` 放到 `assets/Z30_HaldMaster_v2.NEF`。
+- 相机端刷入包含 [PR #71](https://github.com/WonderLantern/wonder-lantern-z30/pull/71) 的最新版 WonderLantern 固件，优化校准设为 **标准（Standard）**，动态 D-Lighting 设为 **关闭**。
 
-### 转换 `.NP3`
+### 转换 `.NP3`（统一入口自动分流）
 
-- **一键无头模式（Windows 已安装 NX Studio 自动启用）**：
+`convert.py --engine auto`（默认）会检查 `.NP3` 的 `0x0300` 基底 id：`0x20`（Flexible Color / `0310`）直接走白盒免工坊编译；老版非 FC `.NP3` 走 NX Studio 黑盒工作流。
+
+- **Flexible Color `.NP3`（白盒主力，推荐）**：
   1. 将 `.NP3` 文件复制到 `input_np3/`（建议使用英文或拼音文件名，最多 16 个）。
-  2. 双击 `run.bat`（或运行 `python convert.py`）。脚本会自动检测本机已安装的 **Nikon NX Studio**（默认路径与 Windows 注册表，本仓库不包含任何尼康二进制文件），在后台静默调用其自带的 `SaveProcess.exe` 导出 16-bit 无压缩色卡 TIFF 并直接编译，最终在 `output_yf4/` 生成 `LUT01.YF4`–`LUT16.YF4`（单张约 8–10 秒，自动清理临时 TIFF）。
+  2. 双击 `run.bat` 或运行 `python convert.py`，白盒引擎直接对连续目标执行 5 轮 `RG01+MP01+HS01` 交替联合优化，在 `output_yf4/` 生成 `LUT01.YF4`–`LUT16.YF4`（单张约 5 秒，无 NX Studio 依赖）。
   3. 将 `output_yf4/` 中的 `.YF4` 复制到 SD 卡的 `\Z30\LUT\` 目录。
-- **手动导出模式（未检测到 `SaveProcess.exe` 或传入 `--manual-nx` 时自动回退）**：
-  1. 首次运行 `run.bat` 生成 `nx_export/*.NEF` 与侧车文件；
-  2. 在 NX Studio 中打开 `nx_export/`，`Ctrl+A` → `Ctrl+E` 导出 **16 位无压缩 TIFF**（不勾选 LZW、不裁剪缩放）回同一文件夹；
-  3. 再次运行 `run.bat` 完成编译。
+- **老版非 FC `.NP3`（黑盒 NX Studio）**：
+  - 一键无头模式（Windows 已安装 NX Studio 自动启用）：自动调用 `SaveProcess.exe` 导出 16-bit 无压缩色卡 TIFF 并编译（单张约 8–10 秒，自动清理临时 TIFF）。
+  - 手动回退模式（未检测到 `SaveProcess.exe` 或传入 `--manual-nx`）：首次运行在 `nx_export/` 生成 `.NEF` 与侧车；在 NX Studio 中 `Ctrl+A` → `Ctrl+E` 导出 16-bit 无压缩 TIFF 回同一文件夹；再次运行 `run.bat` 完成编译。
+- **强制指定引擎**：`--engine whitebox` 或 `--engine nx` 可覆盖自动分流。对自定义机身（如标定后的 Z50 / Z6）追加 `--body-profile profiles/z50.json`。
 
 ### 转换 `.cube`
 
-将 `.cube` 文件复制到 `input_cube/`，双击 `run.bat` 或运行 `python convert.py`，即可直接在 `output_yf4/` 生成对应的 1 KiB `.YF4`。
+将 `.cube` 文件复制到 `input_cube/`，双击 `run.bat` 或运行 `python convert.py`（或直接用 `python z30_isp/compiler.py`），即可直接在 `output_yf4/` 生成对应的 1 KiB `.YF4`。
+
+### 跨机身 5 分钟标定
+
+需要为 Z50 / Zfc / Z5 / Z6 等 EXPEED 6 机身生成专属档案时：
+
+```powershell
+# 1) 生成两枚 1,024 B 标定探针 B03.YF4 / B04.YF4
+python calibrate/generate_probes.py --out-dir probes
+
+# 2) 按 calibrate/README.md 的拍摄设置，拍 STD / B03 / B04 三张色卡图后运行：
+python calibrate/calibrate_body.py --std STD.JPG --b03 B03.JPG --b04 B04.JPG ^
+  --out profiles/z50.json --camera "Nikon Z50"
+
+# 3) 用该机身档案编译
+python convert.py my_look.NP3 -o output_yf4/LUT01.YF4 --body-profile profiles/z50.json
+```
+
+详细拍摄设置（标准优化校准、固定白平衡、关闭 ADL、固定曝光、三脚架保留白色定位框）与报告字段说明见 [calibrate/README.md](calibrate/README.md)。
 
 ### 命令行参数
 
 ```powershell
-# 默认固定文件夹模式
+# 默认固定文件夹模式（auto：FC .NP3 -> whitebox，老 NP3 -> NX，.cube -> 新编译器）
 python convert.py
 
 # 指定起始槽位号（例如从 LUT11.YF4 开始）
@@ -85,11 +127,16 @@ python convert.py --start-slot 11
 # 单文件转换（支持 .NP3 或 .cube）
 python convert.py my_look.NP3 -o output_yf4/LUT01.YF4 --title "MyLook"
 python convert.py film.cube -o output_yf4/LUT02.YF4 --title "FilmLook"
+
+# 使用自定义机身标定档案
+python convert.py my_look.NP3 -o output_yf4/LUT03.YF4 --body-profile profiles/z50.json
 ```
 
 | 参数 | 说明 |
 | :--- | :--- |
 | `-o, --output <路径>` | 指定输出文件或输出目录 |
+| `--engine auto\|whitebox\|nx` | `.NP3` 引擎选择（默认 `auto`：FC `0310/0x20` → `whitebox` 免 NX，老非 FC → `nx`；`.cube` 始终直接走最新编译器） |
+| `--body-profile <path-or-z30>` | 透传 EXPEED 6 机身标定档案（JSON 路径或内置 id，如 `profiles/z50.json`、`z30`）给白盒与黑盒编译器 |
 | `--slots` | 显式传入路径时按 `LUT01.YF4`–`LUT16.YF4` 命名 |
 | `--start-slot <1..16>` | 起始槽位号（默认 `1`） |
 | `--title <ASCII>` | 单文件模式下自定义机内标题（最多 31 字符） |
@@ -97,6 +144,13 @@ python convert.py film.cube -o output_yf4/LUT02.YF4 --title "FilmLook"
 | `--nx-saveprocess <路径>` | 手动指定本机 NX Studio 的 `SaveProcess.exe` 路径 |
 | `--manual-nx` | 强制使用手动 `nx_export/` 模式（不自动调用无头导出） |
 | `--keep-tif` | 保留无头导出的中间 16-bit TIFF 到 `nx_export/` |
+
+白盒与黑盒编译器亦可单独调用：
+
+```powershell
+python whitebox/np3_to_yf4.py my_fc.NP3 -o out.YF4 --body-profile profiles/z50.json
+python z30_isp/compiler.py film.cube -o out.YF4 --body-profile profiles/z50.json
+```
 
 ---
 
@@ -128,10 +182,10 @@ Z30（EXPEED 6）原厂固件不包含 EXPEED 7 的灵活色彩（`0310`）渲�
    - **`B16_0` 输入/输出缩放比严格为 `1.00 / 1.00`**（全量程 `0.06..0.64` 拟合误差 `0.001`）；
    - **`A6_0` ROM 表为精确的 Q11 定点格式（`raw / 2048`）**，即按 `4096` 归一化的整整 `2.00×`（峰值色度增益 `3.4843`）。
 4. **32 扇区 YCbCr 色相/饱和度/明度矩阵（`HS01`, Q8 定点）**：
-   按色相角 $\theta = \operatorname{atan2}(C_r, C_b) \bmod 2\pi$ 在 32 个硬件象限扇区之间线性插值出 $(A, B, E, F)$：
+   将 BT.601 色差 $(C_b, C_r)$ 经精确 2×2 变换为未归一化 BT.709 色差轴（`B - Y_709 = 1.890188·Cb + 0.212685·Cr`，`R - Y_709 = 0.118188·Cb + 1.614685·Cr`），按每象限 L1 比值 $|C_r^{709}| / (|C_b^{709}| + |C_r^{709}|)$ 在 32 个硬件扇区之间线性插值出 $(A, B, E, F)$；相位偏移 `HSL_PHASE_OFFSET = 0.0`，硬件四主轴按二补数镜像映射到 `(8, 24, 0, 16)`（Q0 正向、Q1/Q3 反转）：
    $$Y' = Y_{\text{post}} + g_{EF}\,(E \cdot C_b + F \cdot C_r), \quad g_{EF} = 1.18$$
    $$C'_b = A \cdot C_b + B \cdot C_r, \qquad C'_r = -B \cdot C_b + A \cdot C_r$$
-   硬件 ARM 汇编 `ssat r2, #12, r2` 实测确认 $(E, F)$ 的安全不溢出范围为 `[-475, +475]`（Q8 约 `±1.85`）。
+   硬件 ARM 汇编 `ssat r2, #12, r2` 实测确认 $(E, F)$ 的安全不溢出范围为 `[-475, +475]`（Q8 约 `±1.85`）。`hsl_hue_to_hw`、`hsl_ef_gain`、`hsl_phase_offset`、`hsl_max_norm` 与 BT.709 矩阵均来自 `profiles/<camera>.json`，替换机身档案后前向模拟、反演与联合优化自动切换到该机身硬件参数。
 5. **5 锚点亮度-色度缩放（`Y2C_GAIN`, Q10 定点）与最终 YCbCr→sRGB**：
    单级探针证实 `Y2C` 的查表自变量是 **进入 `B16_0` 之前的 `Y_raw`**（而非 `Y_post`）：
    $$(C''_b, C''_r) = \mathrm{Y2C}(Y_{\text{raw}}) \cdot (C'_b, C'_r)$$
@@ -164,6 +218,23 @@ $$\mathbf{c}_{\text{std}} \xrightarrow{\;\mathrm{BT.601}\;} (Y_p, C_{bp}, C_{rp}
 | `0x060`–`0x0EF` | `144 B` | `MP01` | 标志位（`VALID \| DIRECT_ISP \| RGB65`）、`CMAT` 9×`int16` (Q10)、回退 17 点曲线、`Y2C_GAIN` 5×`uint16` (Q10) |
 | `0x0F0`–`0x1F7` | `264 B` | `HS01` | 32 扇区 × 4 (`A, B, E, F`) `int16` (Q8)，按 EXPEED 6 四象限硬件索引排列 |
 | `0x200`–`0x38F` | `400 B` | `RG01` | 3 通道 × 65 点 `uint16`（12-bit `0..4095`，单调非递减），写入 `param+0x64` |
+
+### 6. 全系 EXPEED 6 机身档案（`profiles/*.json`）
+
+`profiles/z30.json` 是内置的 Z30 默认标定档案，由 `z30_isp/body_profile.py` 统一加载与校验：
+
+| 字段 | 说明 |
+| :--- | :--- |
+| `schema_version` / `camera` / `profile_id` / `isp` | 档案元数据（`schema_version: 1`、`isp: "EXPEED 6"`） |
+| `b16_33` | 33 点下拉亮度 S 曲线（锚定 `0.0`/`1.0`，单调递增） |
+| `a6_33` | 33 点亮度色度增益曲线（正值、平滑） |
+| `y_scale_in` / `y_scale_out` | 亮度输入/输出缩放比（Z30 为 `1.0 / 1.0`） |
+| `hsl_hue_to_hw` | 32 扇区二补数硬件索引表 `[8, 25, ..., 9]` |
+| `hsl_ef_gain` / `hsl_phase_offset` / `hsl_max_norm` | HS01 明度耦合增益（Z30 `1.18`）、相位偏移 `0.0`、Q8 半径上限 `1.5` |
+| `hsl_bt709_matrix` | BT.601 → 未归一化 BT.709 色差的 2×2 矩阵 `[[1.890188, 0.212685], [0.118188, 1.614685]]` |
+| `calibration_metrics`（标定输出附加） | B03/B04 拟合前后 Mean/P95/Max ΔE2000、旧反码表 vs 新二补数表对照与 270° 青绿带误差 |
+
+`whitebox/np3_to_yf4.py`、`z30_isp/compiler.py` 与 `convert.py` 均接受可选 `body_profile` / `--body-profile <path-or-z30>`；不传时默认使用 Z30 参数，行为与旧版完全一致。`calibrate/calibrate_body.py` 可为任意 EXPEED 6 机身生成同格式档案。
 
 ---
 
@@ -244,16 +315,25 @@ $$\mathbf{c}_{\text{std}} \xrightarrow{\;\mathrm{BT.601}\;} (Y_p, C_{bp}, C_{rp}
 
 ## English
 
-Offline converter that compiles Nikon Flexible Color `.NP3` presets or 3D `.cube` LUTs into **1,024-byte** Direct-ISP `.YF4` files for Nikon Z30 (EXPEED 6, firmware C 1.20).
+Offline converter that compiles Nikon Flexible Color `.NP3` presets, legacy `.NP3` files, or 3D `.cube` LUTs into **1,024-byte** Direct-ISP `.YF4` files for Nikon EXPEED 6 bodies (Z30 verified on hardware; extensible to Z50 / Zfc / Z5 / Z6 / Z6 II / Z7 / Z7 II via body calibration profiles).
 
 Each output file stores all four EXPEED 6 MIPU hardware stages (`CMAT` 3×3 matrix, `param+0x64` 65/129-point RGB curves, 32-sector `HS01` chroma matrix, and `Y2C_GAIN` luminance-dependent chroma curve). **1 KiB Direct-ISP support has been merged into upstream [WonderLantern/wonder-lantern-z30](https://github.com/WonderLantern/wonder-lantern-z30/pull/71) (`main`, PR #71)**—copy generated `.YF4` files to `\Z30\LUT\LUT01.YF4`–`LUT16.YF4` on any recent official build to run directly on the camera ISP without leasing the 64 MiB LUT memory pool.
 
-> **Comparison with upstream's built-in `.NP3` importer**: `wonder-lantern-z30`'s built-in `np3_basis` uses a zero-dependency 60-control linear basis (`RG01 + HS01`, no NX Studio needed) for fast one-click conversion. This tool uses **NX Studio 4,930-patch ground-truth sampling + probe-calibrated EXPEED 6 silicon modeling + full 4-stage (`CMAT + RG01 + HS01 + Y2C`) nonlinear joint optimization**, outputting the exact same 1 KiB `.YF4` format with **3.24 mean / 2.95 median ΔE2000** across 4 diverse Flexible Color presets on real Z30 hardware.
+### Three Core Capabilities
 
-### Algorithm Overview (v5)
+1. **White-box Flexible Color `.NP3 -> 1 KiB .YF4` (primary)**: `convert.py --engine auto` detects Flexible Color (`0310 / 0x20`) `.NP3` files and runs [`whitebox/`](whitebox/README.md) directly with **zero dependency on NX Studio** (5-round `HS01/MP01/RG01` alternating joint optimization, ~5s per `.YF4`).
+2. **Black-box / `.cube` conversion (full compatibility)**: `convert.py` + `z30_isp/` compile arbitrary 3D `.cube` LUTs, exported TIFFs, and legacy non-Flexible-Color `.NP3` files through the NX Studio 4,930-patch Hald workflow.
+3. **Cross-body 5-minute calibration suite**: [`calibrate/`](calibrate/README.md) ships two 1,024-byte hardware probes (`B03.YF4` / `B04.YF4`) and `calibrate_body.py`, recovering any EXPEED 6 body's `b16_33`, `a6_33`, and `hsl_ef_gain` from three Hald captures (`STD` / `B03` / `B04`) into a standard `profiles/<camera>.json`.
 
-1. **Calibrated EXPEED 6 MIPU Forward Model**: Verified on real Z30 hardware using 4 orthogonal single-stage probe `.YF4` files via zero-shift in-camera `NEF (RAW) Processing`:
+> **Unified body hardware layer**: `profiles/z30.json` stores the verified Z30 defaults (`b16_33`, `a6_33`, 32-sector two's-complement `hsl_hue_to_hw`, `hsl_ef_gain`, `hsl_phase_offset`, `hsl_max_norm`, BT.709 2×2 chroma matrix). `whitebox/np3_to_yf4.py`, `z30_isp/compiler.py`, and `convert.py` all accept `--body-profile <path-or-z30>`; omitting it preserves the exact previous Z30 behavior.
+>
+> **Comparison with upstream's built-in `.NP3` importer**: `wonder-lantern-z30`'s built-in `np3_basis` uses a zero-dependency 60-control linear basis (`RG01 + HS01`, no NX Studio needed) for fast one-click conversion. This tool provides a continuous white-box joint compiler for Flexible Color `.NP3` plus a black-box **NX Studio 4,930-patch ground-truth sampling + probe-calibrated EXPEED 6 silicon modeling + full 4-stage (`CMAT + RG01 + HS01 + Y2C`) nonlinear joint optimization** path, outputting the exact same 1 KiB `.YF4` format with **3.24 mean / 2.95 median ΔE2000** across 4 diverse Flexible Color presets on real Z30 hardware.
+
+### Algorithm Overview
+
+1. **Calibrated EXPEED 6 MIPU Forward Model**: Verified on real Z30 hardware using orthogonal single-stage probe `.YF4` files via zero-shift in-camera `NEF (RAW) Processing`:
    - `CMAT` (3×3 linear RGB matrix, Q10) → `param+0x64` (`RGB65` 12-bit curves) → downstream stock ROM `B16_0` (`ys = 1.00`) & `A6_0` (**exact Q11 `/ 2048`**, `2.00×` Q12 scaling) → 32-sector `HS01` (`HSL_EF_GAIN = 1.18`, `±475` Q8 hardware bounds) → 5-anchor `Y2C_GAIN` indexed by pre-`B16_0` **`y_raw`**.
+   - **EXPEED 6 32-sector HSL model**: BT.601 chroma is converted to unnormalized BT.709 colour-difference axes via the 2×2 matrix `[[1.890188, 0.212685], [0.118188, 1.614685]]`, indexed by each quadrant's L1 ratio with `HSL_PHASE_OFFSET = 0.0`; the four cardinal axes map through the hardware two's-complement table to `(8, 24, 0, 16)`.
    - Offline hardware simulation via algebraic inversion of stock `(B16_0, A6_0)` (`invert_stock_to_pre_lin()`) allows evaluating compiled `.YF4` files before shooting (`3.14` simulated vs `3.24` measured across the 4 test presets).
 2. **Clean Hald Lattice & Camera-to-NX Base Alignment (`hald.py`)**:
    - Filters clipped patches and drops bottom-row `extra17` (`4913..4929`) to eliminate white-border spatial halo under negative Clarity, reconstructing a smooth $21^3 \rightarrow 33^3$ 3D LUT via Conjugate Gradient (`0.28–0.49` holdout ΔE2000).
@@ -261,25 +341,32 @@ Each output file stores all four EXPEED 6 MIPU hardware stages (`CMAT` 3×3 matr
 3. **Full-Gamut Inverse Sampling & CIE $L^*$ Alternating Optimization (`compiler.py`)**:
    - Samples $15^3 = 3{,}375$ unclipped points uniformly in post-stock sRGB `[0.015, 0.985]³` and algebraically inverts `(B16_0, A6_0)` (**100% gamut survival**, up from `7%` under forward pre-`A6` sampling).
    - Alternates **CIEDE2000-weighted Levenberg-Marquardt** (110 parameters with pre- and post-`HS01` neutral axis locking) with a **3-step Gauss-Newton `HS01 (E, F)` solver** directly minimizing nonlinear CIE $L^*$ residuals.
+4. **Cross-Body Calibration (`calibrate/`)**: `generate_probes.py` writes the verified B03 (`CAL_CMAT_GAMMA`) and B04 (`CAL_HS01_Y2C`) probes; `calibrate_body.py` (NumPy + Pillow only, no SciPy) filters clipped patches, fits 33-point `b16_33`/`a6_33` with an anchored monotone Levenberg-Marquardt solver, performs a 1D search for `hsl_ef_gain` over `0.5..2.0`, compares the new two's-complement table against the legacy inverse table, and reports 270° cyan-green band error in `calibration_metrics`.
 
 ### Requirements
 
-- Python 3.10+ with `numpy` (`pip install -r requirements.txt`).
-- When converting `.NP3` files: **Nikon NX Studio** installed locally, plus `Z30_HaldMaster_v2.NEF` downloaded from [GitHub Releases](https://github.com/Miku-Z/z30-direct-isp-tool/releases) and placed at `assets/Z30_HaldMaster_v2.NEF` (not needed for `.cube` files).
-- Camera running a WonderLantern Z30 build with [PR #71](https://github.com/WonderLantern/wonder-lantern-z30/pull/71), Picture Control set to **Standard**, Active D-Lighting set to **Off**.
+- Python 3.10+ with `numpy` (and `Pillow` only for `calibrate/` image loading): `pip install -r requirements.txt`.
+- White-box Flexible Color `.NP3` and `.cube` conversion need **no NX Studio**. Legacy non-FC `.NP3` files need **Nikon NX Studio** installed locally, plus `Z30_HaldMaster_v2.NEF` downloaded from [GitHub Releases](https://github.com/Miku-Z/z30-direct-isp-tool/releases) and placed at `assets/Z30_HaldMaster_v2.NEF`.
+- Camera running a WonderLantern build with [PR #71](https://github.com/WonderLantern/wonder-lantern-z30/pull/71), Picture Control set to **Standard**, Active D-Lighting set to **Off**.
 
 ### Workflow
 
 #### Converting `.NP3` presets
 
-- **One-click headless mode (Windows with local Nikon NX Studio installed)**:
-  1. Copy up to 16 `.NP3` files into `input_np3/` (use ASCII filenames).
-  2. Run `run.bat` or `python convert.py`. The tool automatically detects your local **Nikon NX Studio** installation (standard paths + Windows Registry; no Nikon binaries are bundled in this repo), invokes its built-in `SaveProcess.exe` headlessly to render the 16-bit uncompressed Hald TIFF, and compiles `LUT01.YF4`–`LUT16.YF4` directly into `output_yf4/`.
-  3. Copy the generated `.YF4` files to `\Z30\LUT\` on the camera SD card.
-- **Manual fallback (`--manual-nx` or non-Windows)**:
-  1. Run `convert.py` once to populate `nx_export/` with Hald NEFs and `.nksc` sidecars.
-  2. Export 16-bit uncompressed TIFFs (no LZW, no crop/resize) in NX Studio back into `nx_export/`.
-  3. Run `convert.py` again to compile into `output_yf4/`.
+1. Copy up to 16 `.NP3` files into `input_np3/` (prefer ASCII filenames).
+2. Run `run.bat` or `python convert.py`. With the default `--engine auto`, Flexible Color (`0310 / 0x20`) `.NP3` files are compiled directly by the white-box engine (no NX Studio); legacy non-FC `.NP3` files use headless `SaveProcess.exe` when NX Studio is found, or the manual `nx_export/` TIFF workflow (`--manual-nx`). Outputs are `LUT01.YF4`–`LUT16.YF4` in `output_yf4/`.
+3. Copy the generated `.YF4` files to `\Z30\LUT\` on the camera SD card. Use `--body-profile profiles/z50.json` for a calibrated non-Z30 body.
+
+#### Calibrating another EXPEED 6 body
+
+```powershell
+python calibrate/generate_probes.py --out-dir probes
+python calibrate/calibrate_body.py --std STD.JPG --b03 B03.JPG --b04 B04.JPG ^
+  --out profiles/z50.json --camera "Nikon Z50"
+python convert.py my_look.NP3 -o output_yf4/LUT01.YF4 --body-profile profiles/z50.json
+```
+
+See [calibrate/README.md](calibrate/README.md) for the complete 5-minute shooting checklist.
 
 #### Converting `.cube` LUTs
 

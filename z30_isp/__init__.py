@@ -1,4 +1,10 @@
 """Nikon Z30 EXPEED 6 Direct-ISP 1 KiB converter package."""
+from .body_profile import (
+    default_z30_profile,
+    load_body_profile,
+    save_body_profile,
+    validate_body_profile,
+)
 from .compiler import (
     RGB65_FILE_BYTES,
     build_rgb65_isp_yf4_from_cube_text,
@@ -23,6 +29,10 @@ from .nx_sidecar import (
 )
 
 __all__ = [
+    'default_z30_profile',
+    'load_body_profile',
+    'save_body_profile',
+    'validate_body_profile',
     'RGB65_FILE_BYTES',
     'build_rgb65_isp_yf4_from_cube_text',
     'compile_grid65_to_rgb65_isp',

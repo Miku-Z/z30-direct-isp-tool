@@ -8,6 +8,7 @@ Default fixed-folder mode (no arguments, or via run.bat):
 
 Also supports explicit CLI paths:
   python convert.py my_look.cube -o LUT01.YF4 --title "MyLook"
+  python convert.py my.look.NP3 -o LUT02.YF4 --engine auto --body-profile profiles/z50.json
 """
 import argparse
 import hashlib
@@ -28,6 +29,9 @@ if str(ROOT) not in sys.path:
 PYDEPS = ROOT / '.pydeps'
 if PYDEPS.is_dir():
     sys.path.insert(0, str(PYDEPS))
+WHITEBOX_DIR = ROOT / 'whitebox'
+if WHITEBOX_DIR.is_dir() and str(WHITEBOX_DIR) not in sys.path:
+    sys.path.insert(0, str(WHITEBOX_DIR))
 
 
 def _install_numpy_wheel_direct(target_dir: Path) -> None:
@@ -102,6 +106,7 @@ from z30_isp import (
     sanitize_title,
     tiff_to_cube_text,
 )
+from z30_isp.body_profile import load_body_profile
 
 ASSETS = ROOT / 'assets'
 DEFAULT_BASE_NPZ = ASSETS / 'z30_std_v2_base.npz'
@@ -119,6 +124,46 @@ def ensure_workspace_dirs():
         d.mkdir(parents=True, exist_ok=True)
 
 
+def np3_base_id(path: Path) -> int | None:
+    """Read the NP3 0x0300 record base id (0x20 = Flexible Color / 0310)."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if data[:4] not in (b'NCP\x00', b'NP2\x00', b'NP3\x00'):
+        return None
+    off = 4
+    while off + 8 <= len(data):
+        tag = int.from_bytes(data[off:off + 4], 'big')
+        off += 4
+        if tag == 0:
+            break
+        ln = int.from_bytes(data[off:off + 4], 'big')
+        off += 4
+        payload = data[off:off + ln]
+        off += ln
+        if tag == 0x300 and len(payload) >= 2:
+            return int.from_bytes(payload[:2], 'big')
+    return None
+
+
+def select_np3_engine(path: Path, engine: str = 'auto') -> str:
+    """Return 'whitebox' or 'nx' for a given .NP3/.NCP input."""
+    if engine == 'whitebox':
+        return 'whitebox'
+    if engine == 'nx':
+        return 'nx'
+    return 'whitebox' if np3_base_id(path) == 0x20 else 'nx'
+
+
+def convert_np3_whitebox(src: Path, dst: Path, title: str | None, body_profile=None) -> dict:
+    import np3_to_yf4 as whitebox_np3_to_yf4
+
+    return whitebox_np3_to_yf4.convert_np3_to_yf4(
+        src, dst, title=title, body_profile=body_profile,
+    )
+
+
 def convert_one(
     src: Path,
     out_yf4: Path,
@@ -129,10 +174,25 @@ def convert_one(
     hald_nef: Path = DEFAULT_HALD_NEF,
     nksc_tpl: Path = DEFAULT_NKSC_TPL,
     keep_tif: bool = False,
+    engine: str = 'auto',
+    body_profile=None,
 ):
     t0 = time.time()
     ext = src.suffix.lower()
     if ext in ('.np3', '.ncp'):
+        chosen = select_np3_engine(src, engine)
+        if chosen == 'whitebox':
+            out_yf4.parent.mkdir(parents=True, exist_ok=True)
+            res = convert_np3_whitebox(src, out_yf4, title, body_profile=body_profile)
+            elapsed = time.time() - t0
+            sha = res['sha256'][:16]
+            fit = res['fit']
+            print(f'[OK] {src.name} -> {out_yf4.name} (engine=whitebox, title="{title}", '
+                  f'{res["bytes"]} B, sha256={sha}..., {elapsed:.1f}s)')
+            print(f'     1KB-HW-fit holdout DE2000: w_mean={fit.get("holdout_de2000_wmean", 0.0):.3f}, '
+                  f'P95={fit.get("holdout_de2000_p95", 0.0):.3f}, '
+                  f'gray={fit.get("holdout_gray_de2000", 0.0):.3f}')
+            return
         if saveprocess_exe is None:
             raise RuntimeError(f'Cannot compile {src.name} directly without NX Studio SaveProcess.exe')
         t_nx = time.time()
@@ -162,9 +222,11 @@ def convert_one(
         raise ValueError(f'Unsupported input: {src.name} (expected .NP3, .TIF, or .cube)')
 
     out_yf4.parent.mkdir(parents=True, exist_ok=True)
-    build_rgb65_isp_yf4_from_cube_text(cube_text, out_yf4, title=title, source=src.name)
+    build_rgb65_isp_yf4_from_cube_text(
+        cube_text, out_yf4, title=title, source=src.name, body_profile=body_profile,
+    )
     sha = hashlib.sha256(out_yf4.read_bytes()).hexdigest()[:16]
-    de_w, de_med, de_p95 = evaluate_1kb_fit(out_yf4, cube33)
+    de_w, de_med, de_p95 = evaluate_1kb_fit(out_yf4, cube33, body_profile=body_profile)
     elapsed = time.time() - t0
     print(f'[OK] {src.name} -> {out_yf4.name} (title="{title}", {out_yf4.stat().st_size} B, sha256={sha}..., {elapsed:.1f}s)')
     print(f'     LUT holdout DE2000: {holdout_str} | 1 KiB HW fit DE2000: w_mean={de_w:.2f}, med={de_med:.2f}, p95={de_p95:.2f}')
@@ -182,6 +244,8 @@ def run_batch(
     hald_nef: Path = DEFAULT_HALD_NEF,
     nksc_tpl: Path = DEFAULT_NKSC_TPL,
     keep_tif: bool = False,
+    engine: str = 'auto',
+    body_profile=None,
 ):
     out_dir.mkdir(parents=True, exist_ok=True)
     slot = start_slot
@@ -202,36 +266,58 @@ def run_batch(
             hald_nef=hald_nef,
             nksc_tpl=nksc_tpl,
             keep_tif=keep_tif,
+            engine=engine,
+            body_profile=body_profile,
         )
     print(f'\nDone! Outputs saved in: {out_dir}')
 
 
 def run_default_workspace(args, saveprocess_exe: Path | None):
-    """Fixed-folder mode: one-click headless .NP3 -> .YF4 when NX Studio SaveProcess.exe is available."""
+    """Fixed-folder mode: whitebox Flexible Color + headless/legacy NX + .cube compilation."""
     ensure_workspace_dirs()
     tifs = sorted(p for p in NX_EXPORT_DIR.iterdir() if p.is_file() and p.suffix.lower() in ('.tif', '.tiff'))
     cubes = sorted(p for p in INPUT_CUBE_DIR.iterdir() if p.is_file() and p.suffix.lower() == '.cube')
     np3s = sorted(p for p in INPUT_NP3_DIR.iterdir() if p.is_file() and p.suffix.lower() in ('.np3', '.ncp'))
+    body_profile = getattr(args, 'body_profile_data', None)
 
-    if np3s and saveprocess_exe is not None and not tifs:
-        print(f'[Mode] One-click headless NX Studio export via {saveprocess_exe}')
-        targets = np3s + cubes
-        base_cache = load_or_build_base(args.base_npz, args.base_tif)
+    whitebox_np3 = [p for p in np3s if select_np3_engine(p, args.engine) == 'whitebox']
+    nx_np3 = [p for p in np3s if p not in whitebox_np3]
+
+    headless_np3 = []
+    manual_nx_np3 = []
+    if nx_np3:
+        if saveprocess_exe is not None and not tifs:
+            print(f'[Mode] One-click headless NX Studio export via {saveprocess_exe}')
+            headless_np3 = nx_np3
+        else:
+            manual_nx_np3 = nx_np3
+
+    if tifs:
+        direct_targets = tifs + cubes + whitebox_np3
+    else:
+        direct_targets = whitebox_np3 + ((cubes + headless_np3) if headless_np3 else cubes)
+    all_targets = direct_targets if not headless_np3 else whitebox_np3 + cubes + headless_np3
+    if tifs and headless_np3:
+        all_targets = tifs + cubes + whitebox_np3 + headless_np3
+
+    if all_targets:
+        need_base = any(f.suffix.lower() in ('.tif', '.tiff') for f in all_targets) or any(
+            f.suffix.lower() in ('.np3', '.ncp') and select_np3_engine(f, args.engine) == 'nx'
+            for f in all_targets
+        )
+        base_cache = load_or_build_base(args.base_npz, args.base_tif) if need_base else None
         run_batch(
-            targets, args.output or OUTPUT_YF4_DIR, True, args.start_slot, args.title_prefix,
+            all_targets, args.output or OUTPUT_YF4_DIR, True, args.start_slot, args.title_prefix,
             base_cache, args.save_cube, saveprocess_exe=saveprocess_exe,
             hald_nef=args.hald_nef, nksc_tpl=args.nksc_tpl, keep_tif=args.keep_tif,
+            engine=args.engine, body_profile=body_profile,
         )
+
+    if manual_nx_np3:
+        prepare_nx_export_folder(manual_nx_np3, NX_EXPORT_DIR, args.hald_nef, args.nksc_tpl)
         return
 
-    targets = tifs + cubes
-    if targets:
-        base_cache = load_or_build_base(args.base_npz, args.base_tif) if tifs else None
-        run_batch(targets, args.output or OUTPUT_YF4_DIR, True, args.start_slot, args.title_prefix, base_cache, args.save_cube)
-        return
-
-    if np3s:
-        prepare_nx_export_folder(np3s, NX_EXPORT_DIR, args.hald_nef, args.nksc_tpl)
+    if all_targets:
         return
 
     print('Nothing to process yet:')
@@ -257,7 +343,13 @@ def main():
     parser.add_argument('--nx-saveprocess', type=Path, default=None, help='Path to Nikon NX Studio SaveProcess.exe for headless .NP3 rendering')
     parser.add_argument('--manual-nx', action='store_true', help='Force manual nx_export/ workflow instead of headless SaveProcess.exe')
     parser.add_argument('--keep-tif', action='store_true', help='Keep intermediate headless-rendered 16-bit TIFFs in nx_export/')
+    parser.add_argument('--engine', choices=['auto', 'whitebox', 'nx'], default='auto',
+                        help='NP3 engine: auto (FC 0310/0x20 -> whitebox, legacy -> NX), whitebox, or nx (default: auto)')
+    parser.add_argument('--body-profile', default=None,
+                        help='EXPEED 6 body hardware profile JSON path or id (e.g. z30)')
     args = parser.parse_args()
+    body_profile_data = load_body_profile(args.body_profile) if args.body_profile else None
+    args.body_profile_data = body_profile_data
 
     saveprocess_exe = None if args.manual_nx else find_nx_saveprocess(args.nx_saveprocess)
 
@@ -295,17 +387,29 @@ def main():
         else:
             raise FileNotFoundError(f'Input not found: {p}')
 
-    if np3_files and not files:
-        if saveprocess_exe is None:
-            prepare_nx_export_folder(np3_files, args.output or NX_EXPORT_DIR, args.hald_nef, args.nksc_tpl)
-            return
-        print(f'[Mode] One-click headless NX Studio export via {saveprocess_exe}')
-        files = np3_files
+    manual_nx_np3 = []
+    if np3_files:
+        whitebox_np3 = [p for p in np3_files if select_np3_engine(p, args.engine) == 'whitebox']
+        nx_np3 = [p for p in np3_files if p not in whitebox_np3]
+        files.extend(whitebox_np3)
+        if nx_np3:
+            if saveprocess_exe is None:
+                manual_nx_np3 = nx_np3
+            else:
+                print(f'[Mode] One-click headless NX Studio export via {saveprocess_exe}')
+                files.extend(nx_np3)
+
+    if not files and manual_nx_np3:
+        prepare_nx_export_folder(manual_nx_np3, args.output or NX_EXPORT_DIR, args.hald_nef, args.nksc_tpl)
+        return
 
     if not files:
         raise ValueError('No .NP3, .TIF, or .cube files found.')
 
-    need_base = any(f.suffix.lower() in ('.tif', '.tiff', '.np3', '.ncp') for f in files)
+    need_base = any(f.suffix.lower() in ('.tif', '.tiff') for f in files) or any(
+        f.suffix.lower() in ('.np3', '.ncp') and select_np3_engine(f, args.engine) == 'nx'
+        for f in files
+    )
     base_cache = load_or_build_base(args.base_npz, args.base_tif) if need_base else None
 
     if len(files) == 1 and not args.slots and (args.output is None or args.output.suffix.lower() == '.yf4'):
@@ -316,14 +420,20 @@ def main():
             src, out_yf4, title, base_cache,
             save_cube=args.save_cube, saveprocess_exe=saveprocess_exe,
             hald_nef=args.hald_nef, nksc_tpl=args.nksc_tpl, keep_tif=args.keep_tif,
+            engine=args.engine, body_profile=body_profile_data,
         )
+        if manual_nx_np3:
+            prepare_nx_export_folder(manual_nx_np3, NX_EXPORT_DIR, args.hald_nef, args.nksc_tpl)
         return
 
     run_batch(
         files, args.output or OUTPUT_YF4_DIR, args.slots, args.start_slot, args.title_prefix,
         base_cache, args.save_cube, saveprocess_exe=saveprocess_exe,
         hald_nef=args.hald_nef, nksc_tpl=args.nksc_tpl, keep_tif=args.keep_tif,
+        engine=args.engine, body_profile=body_profile_data,
     )
+    if manual_nx_np3:
+        prepare_nx_export_folder(manual_nx_np3, NX_EXPORT_DIR, args.hald_nef, args.nksc_tpl)
 
 
 if __name__ == '__main__':
