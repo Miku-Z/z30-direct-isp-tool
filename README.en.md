@@ -35,14 +35,14 @@ Compile **Nikon Flexible Color `.NP3`** presets, **legacy `.NP3`** files, or **a
 
 | Engine | Supported Inputs | Needs NX Studio? | Highlights |
 | :--- | :--- | :---: | :--- |
-| 🟢 **White-Box Engine** (`whitebox/`) | Flexible Color `.NP3` (`0310 / 0x20`) | **No** | Pure Python/NumPy pipeline with 5-round `RG01+MP01+HS01` joint optimization (~5s per `.YF4`) |
+| 🟢 **White-Box Engine** (`whitebox/`) | Flexible Color `.NP3` (`0310 / 0x20`) | **No** | Pure Python/NumPy pipeline reverse-engineered from Nikon NX Studio's Flexible Color engine; 5-round `RG01+MP01+HS01` joint optimization (~5s per `.YF4`) |
 | 🔵 **Black-Box Engine** (`z30_isp/`) | Any `.cube` / TIFF / legacy `.NP3` | No for `.cube`<br>Yes for legacy `.NP3` | 3D LUT or 4,930-patch Hald sampling + 4-stage (`CMAT + RG01 + HS01 + Y2C`) nonlinear optimization |
 | 🟠 **5-Min Body Calibration** (`calibrate/`) | Z30 / Z50 / Zfc / Z5 / Z6 / Z7, etc. | **No** | Two 1 KiB hardware probes + 3 Hald captures -> `profiles/<camera>.json` in ~10s |
 
 ```mermaid
 flowchart LR
     A["Input<br/>.NP3 / .cube"] --> B{"convert.py<br/>--engine auto"}
-    B -->|"Flexible Color 0310"| C["🟢 White-Box Engine<br/>whitebox/np3_to_yf4.py<br/>Zero NX Studio"]
+    B -->|"Flexible Color 0310"| C["🟢 White-Box Engine (NX Reverse-Engineered)<br/>whitebox/np3_to_yf4.py<br/>Zero NX Studio"]
     B -->|"Legacy .NP3"| D["🔵 Black-Box NX Engine<br/>z30_isp/compiler.py<br/>4,930-Patch Hald"]
     B -->|"3D .cube LUT"| E["🔵 Direct 3D LUT<br/>z30_isp/compiler.py"]
     P["🟠 Body Profile<br/>profiles/z30.json, etc."] -.->|"--body-profile"| C

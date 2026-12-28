@@ -35,14 +35,14 @@
 
 | 模块 | 适用文件 | 是否需要 NX Studio | 特点与速度 |
 | :--- | :--- | :---: | :--- |
-| 🟢 **白盒主力引擎** (`whitebox/`) | 尼康灵活色彩 `.NP3` (`0310 / 0x20`) | **不需要** | 纯 Python/NumPy 复现灵活色彩管线，5 轮 `RG01+MP01+HS01` 交替联合优化，单张约 **5 秒** |
+| 🟢 **白盒主力引擎** (`whitebox/`) | 尼康灵活色彩 `.NP3` (`0310 / 0x20`) | **不需要** | 从尼康工坊（NX Studio）灵活色彩引擎逆向还原的纯 Python/NumPy 管线，5 轮 `RG01+MP01+HS01` 联合优化，单张约 **5 秒** |
 | 🔵 **黑盒全兼容引擎** (`z30_isp/`) | 任意 `.cube` / 导出 TIFF / 老版 `.NP3` | `.cube` 不需要<br>老 `.NP3` 需要 | 3D LUT / 4,930 色卡采样 + 4 级硬件（`CMAT + RG01 + HS01 + Y2C`）非线性联合优化 |
 | 🟠 **跨机身 5 分钟标定** (`calibrate/`) | Z30 / Z50 / Zfc / Z5 / Z6 / Z7 等 | **不需要** | 两枚 1 KiB 探针 + 三张色卡实拍图，**10 秒**联合反演生成 `profiles/<camera>.json` |
 
 ```mermaid
 flowchart LR
     A["输入文件<br/>.NP3 / .cube"] --> B{"convert.py<br/>--engine auto"}
-    B -->|"Flexible Color 0310"| C["🟢 白盒引擎<br/>whitebox/np3_to_yf4.py<br/>0 依赖 NX Studio"]
+    B -->|"Flexible Color 0310"| C["🟢 白盒引擎（工坊逆向还原）<br/>whitebox/np3_to_yf4.py<br/>0 依赖 NX Studio"]
     B -->|"传统 .NP3"| D["🔵 黑盒 NX 引擎<br/>z30_isp/compiler.py<br/>4,930 色卡采样"]
     B -->|"3D .cube LUT"| E["🔵 3D LUT 直编<br/>z30_isp/compiler.py"]
     P["🟠 机身标定档案<br/>profiles/z30.json 等"] -.->|"--body-profile"| C

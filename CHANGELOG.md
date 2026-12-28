@@ -36,7 +36,7 @@
 
 > **相关提交**：`43ea85f` / 上游 **[WonderLantern/wonder-lantern-z30#142](https://github.com/WonderLantern/wonder-lantern-z30/pull/142)**（已合并）
 
-- **新增 `whitebox/` 免 NX Studio 灵活色彩引擎**：纯 Python/NumPy 复现尼康灵活色彩（`0310 / 0x20`）管线，支持 5 轮 `RG01 + MP01 + HS01` 交替联合优化直出 1 KiB `.YF4`（约 5s）或 3D `.cube`（约 0.3s）。
+- **新增 `whitebox/` 免 NX Studio 灵活色彩引擎**：从尼康工坊（Nikon NX Studio）灵活色彩引擎逆向还原的纯 Python/NumPy 管线，支持 5 轮 `RG01 + MP01 + HS01` 交替联合优化直出 1 KiB `.YF4`（约 5s）或 3D `.cube`（约 0.3s）。
 - **修复暗部偏色与黑点锚定**：补齐趾部中性灰约束与黑点锚定，消除强非对角 `CMAT` 导致的极暗部染色问题。
 - **修复 EXPEED 6 32 扇区 `HS01` 映射**：实机探针证实硬件采用二补数镜像四主轴 `(8, 24, 0, 16)` 与 BT.709u L1 扇区索引，彻底消除 `S15 → S16` 青绿跳天蓝断层，并合入上游主干 PR #142。
 

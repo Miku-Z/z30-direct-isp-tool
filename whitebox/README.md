@@ -1,6 +1,6 @@
 # Z30 灵活色彩白盒引擎与直出 `.YF4` 联合优化器（`whitebox/`）
 
-本目录是完全独立于黑盒管线（根目录 `convert.py` + `z30_isp/`）的**纯 Python / NumPy 白盒灵活色彩（Flexible Color, `.NP3` Base `0x20`）转换引擎**，支持：
+本目录是完全独立于黑盒管线（根目录 `convert.py` + `z30_isp/`）的**纯 Python / NumPy 白盒灵活色彩（Flexible Color, `.NP3` Base `0x20`）转换引擎**——其前向色彩管线**直接从尼康工坊（Nikon NX Studio）灵活色彩引擎逆向分析还原**，无需安装或启动 NX Studio 即可离线高保真计算目标真值，支持：
 
 1. **`.NP3` -> 1 KiB Nikon Z30 `.YF4` 直出编译**（`np3_to_yf4.py`）：跳过中间 `.cube` 采样/插值损耗，直接针对连续无噪白盒前向函数执行 **5 轮 `HS01 / MP01 / RG01` 交替块坐标联合优化**。
 2. **`.NP3` -> 3D LUT `.cube` 导出**（`np3_to_cube.py`）：支持 `17³ / 33³ / 65³` 分辨率及目录批量转换，单张 `33³` 约 `0.3s`。
