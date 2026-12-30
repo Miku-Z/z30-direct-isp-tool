@@ -9,7 +9,7 @@
 [![Zero NX Studio](https://img.shields.io/badge/Flexible%20Color-0%20依赖%20NX%20Studio-0984E3?style=for-the-badge)](#30-秒快速上手)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](#环境准备)
 [![PR #71 & #142](https://img.shields.io/badge/Upstream-PR%20%2371%20%26%20%23142%20Merged-6C5CE7?style=for-the-badge)](https://github.com/WonderLantern/wonder-lantern-z30)
-[![License](https://img.shields.io/badge/License-MIT--NC-E17055?style=for-the-badge)](LICENSE)
+[![License](https://img.shields.io/badge/License-WLCL%202.0%20Terms-E17055?style=for-the-badge)](LICENSE)
 
 <p>
   <b>简体中文</b> ·
@@ -191,12 +191,12 @@ z30-direct-isp-tool/
 ├── requirements.txt          # numpy + Pillow
 ├── profiles/
 │   └── z30.json              # 内置 Z30 EXPEED 6 机身标定档案
-├── whitebox/                 # [白盒主力] 0 依赖 NX Studio 灵活色彩引擎（MIT-NC）
+├── whitebox/                 # [白盒主力] 0 依赖 NX Studio 灵活色彩引擎（社区许可 2.0）
 │   ├── README.md             # 白盒算法详解与基准
 │   ├── np3_to_yf4.py         # .NP3 -> 1 KiB .YF4 直出编译器
 │   ├── np3_to_cube.py        # .NP3 -> 3D .cube LUT
 │   └── whitebox_fc.py        # 灵活色彩白盒前向管线
-├── z30_isp/                  # [黑盒 + 公共硬件层] EXPEED 6 统一编译器（MIT-NC）
+├── z30_isp/                  # [黑盒 + 公共硬件层] EXPEED 6 统一编译器（社区许可 2.0）
 │   ├── body_profile.py       # 机身档案加载 / 校验 / ResolvedBody 解析
 │   ├── compiler.py           # EXPEED 6 前向模型、LM/GN 联合优化与 .YF4 打包
 │   ├── hald.py               # 色卡读取、3D LUT 重建与 ΔE2000 评估
@@ -229,9 +229,11 @@ z30-direct-isp-tool/
 - **[NumPy](https://github.com/numpy/numpy)**（BSD-3-Clause）与 **[Pillow](https://python-pillow.org/)**。
 
 > [!IMPORTANT]
-> 本仓库全项目（含 `convert.py`、`z30_isp/`、`whitebox/`、`calibrate/` 及机身标定档案 `profiles/`）统一采用 **[MIT Non-Commercial License (MIT-NC)](LICENSE)** 开源：
-> - **允许**：免费用于个人/社区学习研究、免费二次开发，以及摄影师用本工具生成的机内预设进行个人或商业摄影/视频拍摄。
-> - **禁止**：未经作者书面许可，不得将本软件、跨语言移植/衍生作品或由本工具预编译的 `.YF4`/LUT 预设包用于商业用途（包括售卖、捆绑进付费产品或服务、收费代转、或置于付费/商业收款墙后）。
-> - **显著署名**：任何分发、移植或衍生项目必须在 README、发布页及应用“关于/声明”页显著保留版权与仓库链接，并明确区分上游实现与自身修改，不得冒领为自主研发。
+> 本仓库全项目（含 `convert.py`、`z30_isp/`、`whitebox/`、`calibrate/`、机身标定档案 `profiles/` 及文档样张）统一采用 **[Z30 Direct-ISP 社区许可证 2.0（对齐 WLCL 2.0 条款，中文为准）](LICENSE)** 开源：
+> - **免费分发与商拍豁免**：软件、修改版/跨语言移植与预编译 `.YF4`/LUT 预设包只能免费分发，禁止收费、设付费墙、付费群售卖或收费代转；摄影师使用生成预设进行个人或商业摄影/视频创作完全允许，作品无须署名。
+> - **修改版强制开源**：公开分发修改版或移植版（含桌面/手机 App 或打包整合包）时，必须自分发开始免费提供与所发版本完全对应的源码，不得只发二进制包或挂过期旧分支。
+> - **显著署名与禁止冒领**：项目首页、README 开头、发布页、下载页及站外图文/演示视频/下载群公告均须显著注明基于 `Miku-Z/z30-direct-isp-tool` 二次开发与非官方身份（不得仅藏在页脚/折叠区/关于页），并如实区分上游实现与自身新增，禁止冒领为自主研发。
 >
-> 本项目为独立开源工具，与尼康公司（Nikon Corporation）无任何关联。
+> > **二改署名示例**：本版本基于 [z30-direct-isp-tool](https://github.com/Miku-Z/z30-direct-isp-tool) 二次开发，并非原作者官方发布。
+>
+> 此前以 MIT / MIT-NC 发布的旧版本已授予权利不变；本项目为独立开源工具，与尼康公司（Nikon Corporation）无任何关联。

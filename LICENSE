@@ -1,47 +1,281 @@
-MIT Non-Commercial License (MIT-NC)
+Z30 Direct-ISP Community License 2.0 (WLCL 2.0 Terms) / Z30 Direct-ISP 社区许可证 2.0
 
 Copyright (c) 2026 Miku-Z (Mikuder)
+Project / 项目    z30-direct-isp-tool
+Upstream / 上游   https://github.com/Miku-Z/z30-direct-isp-tool
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction for non-commercial purposes, including
-without limitation the rights to use, copy, modify, merge, publish, and
-distribute copies of the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following conditions:
+========================================================================
+中文正文（中英文有歧义时以中文正文为准）
+========================================================================
 
-1. Non-Commercial Use Only: You may NOT use the Software, any derivative work
-   based upon the Software (including ports to other programming languages), or
-   pre-compiled LUT/.YF4 preset packs generated with the Software for commercial
-   purposes—including selling the Software or derivative works, bundling them
-   into a paid product, service, or app, offering commercial preset-conversion
-   services, or placing them behind paywalls or commercial donation walls—
-   without prior written permission from the copyright holder.
-   (Clarification: Individual photographers and videographers may freely use
-   the Software to generate camera profiles for their own personal or commercial
-   photography and video work; this restriction applies to commercializing the
-   Software, its derivatives, or converted preset packs, not to photos or videos
-   captured with a camera.)
+1. 适用范围
 
-2. Prominent Attribution & No Misrepresentation: The above copyright notice,
-   this permission notice, and a clear link to the upstream repository
-   (https://github.com/Miku-Z/z30-direct-isp-tool) shall be included prominently
-   in all copies, substantial portions, ports, and derivative distributions of
-   the Software (including project READMEs, release notes, and application
-   About/Notice pages). Derivative works must clearly distinguish their own
-   changes from upstream code and must not represent upstream algorithms,
-   calibration data, or assets as original work or claim official endorsement.
+1.1 本许可证统一适用于 z30-direct-isp-tool 中采用本许可证的本版本及后续版本，
+涵盖权利人有权按本许可证发布的全部原创材料，包括源代码、跨语言移植或改编的
+核心算法、白盒/黑盒编译器、机身标定套件与标定档案（profiles/*.json）、校准
+参数与资产文件（*.npz / *.nksc）、构建与测试脚本、文档、实拍对比图及其他原创
+资源（以上及其修改和依法构成改编的部分统称“受许可材料”）。本条按内容适用，
+不以文件扩展名、目录位置或单个文件头标记为限。
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+1.2 本仓库此前以 MIT 或 MIT-NC 发布的旧版本已授予的权利不变；历史许可不构成对
+本版本及后续新增内容的任选许可。第三方材料继续适用其各自原有条款，不会仅因被
+引用、调用或随仓库分发而改变原有许可。
 
----
+1.3 “分发”指向个人私用或同一组织内部使用以外的他人提供副本，包括以源码、可
+执行程序、移动端/桌面端应用、插件、预编译 `.YF4`/LUT 预设包或下载服务形式提
+供。向公众开放或通过面向用户招募成员的群组、网盘、发布页提供，均属于公开分发。
+仅供个人或同一组织内部使用的修改，无须公开源码或对外说明。
 
-Upstream Third-Party Notice:
+1.4 “修改版”指改动、精简、移植（含改写为 Rust/C/C++/Dart 等其他编程语言）或
+集成了受许可材料的版本。“第三方版本”指原作者以外的发布者分发的修改版，或将受
+许可材料改名、换标、打包整合后以自己品牌发布的软件、固件或资源包。
+
+2. 授权与免费分发
+
+2.1 在遵守本许可证全部条件的前提下，权利人授予你全球性、非独占、免许可费的著
+作权许可，允许使用、研究、复制、修改、合并、跨语言移植并分发受许可材料及其修
+改版，以及公开展示、传播、翻译和改编受许可材料。接收者可按本许可证行使相同权
+利，分发者不得就受许可部分另加限制。
+
+2.2 受许可材料、修改版，以及将受许可材料预编译打包分发的 `.YF4`/LUT 预设包均
+只能免费分发。不得以购买商品或服务、付费入群、订阅、收费代转、捐赠或任何付款
+作为取得受许可材料、更新、功能解锁或对应源码的条件。自愿赞助或单独收费的支持
+服务不得影响用户免费获取完全相同的版本、功能与源码。
+
+2.3 允许将本工具用于收费摄影、影视制作、科研及其他专业工作。摄影师或创作者单
+纯使用本工具转换相机预设并拍摄、制作的照片或视频作品，不受本许可证约束，也无
+须在摄影作品中署名。第 5、6 条针对的是发布者推广软件、工具包或预编译预设包的
+行为，不限制普通用户分享实拍作品或进行独立评测。
+
+3. 随附声明
+
+每次分发均须保留原有的版权声明、许可声明与来源标识，并随附本许可证全文。二进
+制程序或安装包应在随包文档及应用内“关于/许可”页中完整提供上述内容。此类随包
+声明不能替代第 5 条要求的显著署名。
+
+4. 修改版的对应源码与可编辑文件
+
+4.1 公开分发修改版时，必须自分发开始即免费提供与所发版本完全对应的受许可部分
+完整源码（含移植后的代码、构建脚本、配置与构建说明），并将你有权许可的相关修
+改统一按本许可证提供。仅提供编译后的二进制/安装包、混淆代码、未包含修改的上
+游链接，或提供与实际所发版本不符的旧分支，均不满足本条要求。
+
+4.2 源码可随包附带，或在每个下载入口旁提供直接指向对应源码包或固定提交的公开
+链接，并标明版本号或提交哈希以便核对。分发期间须维持源码持续可访问；链接失效
+时应立即恢复、改为随包提供，或暂停分发该版本。
+
+4.3 无须随附原厂相机固件、商业软件（如 Nikon NX Studio）、个人凭据、通用工具
+链或另有独立许可的第三方依赖，但须说明所需外部输入与版本。
+
+5. 显著说明来源
+
+5.1 公开分发第三方版本时，必须在你控制的项目首页、README 开头，以及每个发布
+页和下载页的主要介绍中，清楚写明基于 z30-direct-isp-tool 二次开发、并非原
+作者官方发布，并附上上游仓库链接（可用当地语言表达同等含义）：
+
+    本版本基于 z30-direct-isp-tool 二次开发，并非原作者官方发布。
+    https://github.com/Miku-Z/z30-direct-isp-tool
+
+5.2 上述说明须在首次介绍该版本时与正文直接可见，字号、对比度和可读性不得低于
+普通正文。用户无须展开折叠区、悬停、跳转其他页面或下载压缩包即可看到来源及非
+官方身份。仅在页脚、致谢、关于页、折叠区、源码注释或独立许可文件中提及仓库名
+均不满足本条。
+
+5.3 发布者自行发布或委托发布的推广内容同样须遵守上述要求，包括社交平台图文、
+演示视频及下载群公告。音视频须在首次介绍时以清晰口播或可正常读完的字幕说明来
+源与非官方身份，并在简介中给出仓库链接；平台不支持超链接时可用纯文本网址，确
+受平台字数/规则限制时可将网址放在明确指向的置顶评论或项目主页，但主内容仍须
+明示上游名称、衍生关系与非官方身份。
+
+6. 如实说明贡献与禁止冒领
+
+6.1 你可以使用自己的品牌并为自己的新增工作署名。但在介绍第三方版本的功能、算
+法或内置预设时，必须让读者能够清楚区分沿用上游的实现、在上游基础上的改进，以
+及独立新增的功能。若仅做了界面封装、参数调整、打包或跨语言移植，须如实说明，
+不得将沿用的上游算法、标定数据或预编译输出宣称为自主研发。
+
+6.2 须结合标题、封面、正文、演示和口播的整体印象判断是否构成误导。不得以明示、
+暗示或刻意省略关键信息的方式，使一般用户误以为上游实现由你独立开发，或误以为
+你的版本获得了原作者官方发布、背书或担保。在其他隐蔽位置保留上游名称不能抵消
+误导性表述。
+
+7. 不合规与纠正
+
+若某一版本的分发或宣传不符合本许可证，分发者应立即暂停该版本的不合规分发，并
+纠正其控制或委托发布的相关说明。只有在补齐显著声明、恢复对应源码、解除付费限
+制并纠正误导性表述、满足全部适用条件后，方可恢复分发。仅另起一处补发声明而保
+留仍可编辑的误导性内容不构成完整纠正；原内容无法编辑时，须在同一渠道发布同等
+显著的更正。纠正不免除既往责任，也不影响已合规取得副本的用户继续行使权利。
+
+8. 其他权利与版本
+
+8.1 本许可证不撤销此前版本按 MIT / MIT-NC 已授予的权利。采用本版本及后续版本
+材料时须遵守本许可证。本许可证不授予任何 Nikon 固件、软件（含 NX Studio）、
+专利或商标的权利，亦不构成品牌背书。可按本许可证要求如实使用上游项目名称以说
+明来源。
+
+8.2 本许可证未指定适用法律或专属管辖法院。中英文正文如有歧义，以中文正文为
+准。适用法律允许无需许可的行为不受限制；某一条款无法执行时，其余条款在法律允
+许范围内继续有效。
+
+9. 免责声明
+
+受许可材料按“现状”提供。在适用法律允许的最大范围内，权利人和贡献者不作任何
+明示或默示保证（包括适销性、特定用途适用性及不侵权保证），亦不对因使用、分发
+或无法使用受许可材料产生的任何损失或索赔承担责任。依法不得排除的责任不受本条
+影响。
+
+========================================================================
+English Translation (Chinese text controls in case of discrepancy)
+========================================================================
+
+1. Scope
+
+1.1 This license applies to this and subsequent versions of
+z30-direct-isp-tool adopting it. It covers all original material the rights
+holder has authority to release under these terms—including source code,
+algorithms, white-box and black-box compilers, camera calibration kits and
+body profiles (profiles/*.json), calibration assets (*.npz / *.nksc), scripts,
+tests, documentation, comparison plates, and other original assets (together
+with modifications and legally derivative portions, "Covered Materials").
+Coverage applies by content regardless of file extension, directory, or header.
+
+1.2 Earlier grants under MIT or MIT-NC for prior versions remain intact and do
+not serve as alternative licenses for this or subsequent versions. Third-party
+materials keep their own licenses.
+
+1.3 "Distribution" means providing copies outside personal use or internal use
+within one organization—including as source, executables, desktop/mobile apps,
+plugins, pre-compiled .YF4/LUT preset packs, or download services. Public
+releases and sharing via user-recruiting groups or cloud links count as public
+distribution.
+
+1.4 A "Modified Version" alters, trims, ports (including to Rust/C/C++/Dart or
+other languages), or integrates Covered Materials. A "Third-Party Version" is
+a Modified Version distributed by anyone other than the upstream author, or a
+product rebranded or bundled with Covered Materials as the distributor's own
+release.
+
+2. Permission and Free Distribution
+
+2.1 Subject to these terms, the rights holder grants you a worldwide,
+non-exclusive, royalty-free copyright license to use, study, copy, modify,
+merge, port, and distribute Covered Materials and Modified Versions, and to
+display, communicate, translate, and adapt them publicly. Recipients receive
+the same rights; distributors may not add extra restrictions on covered parts.
+
+2.2 Covered Materials, Modified Versions, and redistributed pre-compiled
+.YF4/LUT preset packs generated from Covered Materials may only be distributed
+free of charge. Do not condition access to Covered Materials, updates, feature
+unlocks, or corresponding source on purchases, paid groups, subscriptions,
+paid conversion services, donations, or other payments. Voluntary support must
+leave the exact same version, features, and source freely available.
+
+2.3 Paid photography, filmmaking, research, and other professional work using
+camera profiles generated by this tool are permitted without licensing or
+crediting the resulting photos or videos. Sections 5 and 6 govern promotion of
+software, packages, or preset packs by distributors, not ordinary users sharing
+their photography or independent reviews.
+
+3. Accompanying Notices
+
+Preserve applicable copyright, license, and provenance notices, and include
+this full license text with every distribution (including accompanying docs
+and in-app About/License pages for binaries). These notices do not substitute
+for prominent attribution under Section 5.
+
+4. Corresponding Source for Modified Versions
+
+4.1 From the start of public distribution of a Modified Version, provide
+complete matching source for the covered parts free of charge (including
+ported code, build scripts, configuration, and build instructions) under this
+license. Compiled binaries/installers alone, obfuscated code, an upstream link
+missing your changes, or an outdated branch that does not match the released
+binary does not satisfy this requirement.
+
+4.2 Bundle the source or place a direct public link to the matching source
+archive or exact commit next to every download, identifying the version or
+commit hash. Keep source available throughout distribution; if broken, restore
+it, bundle the source, or pause distribution immediately.
+
+4.3 Factory camera firmware, proprietary software (e.g., Nikon NX Studio),
+credentials, general toolchains, and separately licensed independent
+dependencies need not be bundled, but required external inputs must be
+documented.
+
+5. Prominent Attribution
+
+5.1 When publicly distributing a Third-Party Version, state clearly at the
+start of each project homepage, README, release page, and download page you
+control that it is based on z30-direct-isp-tool and unofficial, with a link
+to the upstream repository (equivalent wording in the local language is fine):
+
+    Based on z30-direct-isp-tool. This is not an official release by the original author.
+    https://github.com/Miku-Z/z30-direct-isp-tool
+
+5.2 This notice must be visible alongside the main introduction at normal body
+text legibility without expanding collapsed sections, hovering, navigating to
+another page, or downloading a file. Naming upstream only in footers, About
+screens, acknowledgments, collapsed blocks, source comments, or license files
+is insufficient.
+
+5.3 The same applies to promotions published or commissioned by the
+distributor, including social posts, videos, and download group announcements.
+Videos must include clear speech or readable captions when first presenting
+the version plus the repository URL in the description (or a clearly signposted
+pinned note/homepage only where platform limits prevent URLs, while keeping
+upstream name, derivation, and unofficial status in the main presentation).
+
+6. Accurate Credit and No Misrepresentation
+
+6.1 You may use your own brand and credit your own work, but feature,
+algorithm, and preset descriptions must clearly distinguish inherited upstream
+implementations, improvements to upstream work, and independent additions.
+UI wrappers, packaging, parameter tweaks, or language ports must be described
+truthfully and must not claim inherited algorithms, calibration data, or
+pre-compiled outputs as original work.
+
+6.2 Evaluate titles, thumbnails, text, demos, and narration as a whole. Do not
+use statements, implications, or material omissions that would lead an ordinary
+user to believe you independently developed upstream implementations or that
+the upstream author released or endorsed your version. Mentioning upstream
+elsewhere does not cure a misleading claim.
+
+7. Non-Compliance and Correction
+
+Immediately pause non-compliant distribution of any affected version and
+correct statements you control or commissioned. Distribution may resume only
+after all conditions are satisfied (restoring prominent notices and matching
+source, removing payment barriers, and correcting misleading claims). Leaving
+editable misleading content in place while posting a notice elsewhere is
+insufficient; where uneditable, publish an equally prominent correction in the
+same channel. Correction does not erase past liability or affect compliant
+recipients' continuing rights.
+
+8. Other Rights and Versions
+
+8.1 Prior grants under MIT / MIT-NC remain intact. Incorporating this or newer
+versions requires complying with these terms. No rights to Nikon firmware,
+software (including NX Studio), patents, or trademarks are granted, and no
+endorsement is implied. Accurate use of the upstream name for required
+attribution is permitted.
+
+8.2 No governing law or exclusive forum is selected. In case of discrepancy,
+the Chinese text controls interpretation only. Statutory rights unaffected by
+licensing remain intact. Unenforceable provisions are severable.
+
+9. Disclaimer
+
+Covered Materials are provided "AS IS" without warranty of any kind, express
+or implied, including merchantability, fitness for a particular purpose, and
+non-infringement. To the fullest extent permitted by law, rights holders and
+contributors disclaim all liability for damages or claims arising from use,
+distribution, or inability to use Covered Materials.
+
+========================================================================
+Upstream Third-Party Notice
+========================================================================
+
 Portions of the .YF4 binary container definitions were originally adapted from
 WonderLantern/wonder-lantern-z30 (Copyright (c) 2026 Wonder Lantern Z30
 contributors), under the MIT License:

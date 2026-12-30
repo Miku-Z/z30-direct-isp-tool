@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: LicenseRef-MIT-NC
-# Copyright (c) 2026 Miku-Z (Mikuder) — MIT Non-Commercial License (see LICENSE)
+# SPDX-License-Identifier: LicenseRef-Z30-Direct-ISP-Community-2.0
+# Copyright (c) 2026 Miku-Z (Mikuder) — Z30 Direct-ISP Community License 2.0 (see LICENSE)
 """EXPEED 6 camera body hardware calibration profile loader/validator."""
 from __future__ import annotations
 

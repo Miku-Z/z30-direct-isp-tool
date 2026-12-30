@@ -7,7 +7,7 @@
 
 > **与仓库内黑盒管线的物理隔离**：本目录**不依赖** Nikon NX Studio（无需 `SaveProcess.exe`、无需 `Z30_HaldMaster_v2.NEF`）、**不 import** `z30_isp/` 中任何模块、**不改动** 黑盒入口与输出行为。黑盒管线保留在根目录，用于传统非灵活色彩基底（Standard / Vivid / Portrait 等）`.NP3` 或任意 `.cube` 输入。
 
-> **许可协议说明**：本仓库（包括 `whitebox/` 与根目录 `z30_isp/`、`calibrate/`、`convert.py`）已统一采用 **MIT Non-Commercial License (MIT-NC)**（详见根目录 [../LICENSE](../LICENSE) 与 [LICENSE](LICENSE)），仅限非商业用途并要求显著署名。
+> **许可协议说明**：本仓库（包括 `whitebox/` 与根目录 `z30_isp/`、`calibrate/`、`convert.py`）已统一采用 **[Z30 Direct-ISP 社区许可证 2.0（WLCL 2.0 条款，中文为准）](../LICENSE)**：分发须免费，公开修改版/移植版须同步提供对应源码，二次发布与站外宣传须显著署名并区分贡献（此前提交按 MIT-NC 已授予的权利不变）。
 
 ---
 
@@ -22,7 +22,7 @@ whitebox/
 ├── np3_to_yf4.py             # .NP3 -> 1 KiB .YF4 直出编译器（默认 5 轮交替联合优化）
 ├── np3_to_cube.py            # .NP3 -> .cube 3D LUT CLI（17^3 / 33^3 / 65^3，支持批量）
 ├── requirements.txt          # 仅依赖 numpy>=1.24
-├── LICENSE                   # MIT Non-Commercial License (MIT-NC)
+├── LICENSE                   # Z30 Direct-ISP Community License 2.0 (WLCL 2.0 Terms)
 └── README.md                 # 本文档
 ```
 

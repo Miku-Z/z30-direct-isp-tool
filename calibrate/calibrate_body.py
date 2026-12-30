@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: LicenseRef-MIT-NC
-# Copyright (c) 2026 Miku-Z (Mikuder) — MIT Non-Commercial License (see LICENSE)
+# SPDX-License-Identifier: LicenseRef-Z30-Direct-ISP-Community-2.0
+# Copyright (c) 2026 Miku-Z (Mikuder) — Z30 Direct-ISP Community License 2.0 (see LICENSE)
 """Cross-body 5-minute EXPEED 6 calibration from STD + B03 + B04 Hald captures.
 
 Only depends on NumPy and Pillow (plus the repository's z30_isp/hald.py patch extractor).

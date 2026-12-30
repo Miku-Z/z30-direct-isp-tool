@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: LicenseRef-MIT-NC
-# Copyright (c) 2026 Miku-Z (Mikuder) — MIT Non-Commercial License (see LICENSE)
+# SPDX-License-Identifier: LicenseRef-Z30-Direct-ISP-Community-2.0
+# Copyright (c) 2026 Miku-Z (Mikuder) — Z30 Direct-ISP Community License 2.0 (see LICENSE)
 """Regression and end-to-end tests for the EXPEED 6 universal body upgrade."""
 import copy
 import hashlib

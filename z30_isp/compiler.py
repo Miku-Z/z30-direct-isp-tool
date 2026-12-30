@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: LicenseRef-MIT-NC
-# Copyright (c) 2026 Miku-Z (Mikuder) — MIT Non-Commercial License (see LICENSE)
+# SPDX-License-Identifier: LicenseRef-Z30-Direct-ISP-Community-2.0
+# Copyright (c) 2026 Miku-Z (Mikuder) — Z30 Direct-ISP Community License 2.0 (see LICENSE)
 """Standalone EXPEED 6 Direct-ISP RGB65 compiler for Nikon Z30 (C 1.20).
 
 Compiles any 3D .cube LUT (16/17/33/65) into a 1,024-byte hardware Direct-ISP .YF4
