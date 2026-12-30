@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-MIT-NC
+# Copyright (c) 2026 Miku-Z (Mikuder) — MIT Non-Commercial License (see LICENSE)
 """Standalone white-box Flexible Color .NP3 -> Nikon Z30 1,024-byte Direct-ISP .YF4 compiler.
 
 Directly evaluates the white-box Kaiji 65^3 CLUT + h730/CML10 pipeline at the exact

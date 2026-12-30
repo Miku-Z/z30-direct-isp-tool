@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MIT-NC
+# Copyright (c) 2026 Miku-Z (Mikuder) — MIT Non-Commercial License (see LICENSE)
 """16-bit TIFF Hald patch extraction, 3D LUT reconstruction, and CIE DE2000 evaluation."""
 import struct
 from pathlib import Path

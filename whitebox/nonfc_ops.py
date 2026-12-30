@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-MIT-NC
+# Copyright (c) 2026 Miku-Z (Mikuder) — MIT Non-Commercial License (see LICENSE)
 """Non-Flexible-Color (non-FC) NP3 TLV parsing and optional operators.
 
 Phase 5 scope

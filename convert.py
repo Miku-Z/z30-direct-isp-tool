@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MIT-NC
+# Copyright (c) 2026 Miku-Z (Mikuder) — MIT Non-Commercial License (see LICENSE)
 """CLI entrypoint for Z30 Direct-ISP Converter.
 
 Default fixed-folder mode (no arguments, or via run.bat):

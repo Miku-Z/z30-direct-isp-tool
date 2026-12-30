@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-MIT-NC
+# Copyright (c) 2026 Miku-Z (Mikuder) — MIT Non-Commercial License (see LICENSE)
 """kaiji_whitebox.py -- self-contained pure-NumPy white-box renderer for the
 NX Studio Flexible Color (Picture Control base id 0x20) Kaiji colour pipeline.
 

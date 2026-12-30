@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MIT-NC
+# Copyright (c) 2026 Miku-Z (Mikuder) — MIT Non-Commercial License (see LICENSE)
 """Regression and end-to-end tests for the EXPEED 6 universal body upgrade."""
 import copy
 import hashlib

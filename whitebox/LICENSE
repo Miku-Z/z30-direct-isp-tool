@@ -1,6 +1,6 @@
 MIT Non-Commercial License (MIT-NC)
 
-Copyright (c) 2026 Miku-Z
+Copyright (c) 2026 Miku-Z (Mikuder)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -9,14 +9,27 @@ without limitation the rights to use, copy, modify, merge, publish, and
 distribute copies of the Software, and to permit persons to whom the Software
 is furnished to do so, subject to the following conditions:
 
-1. Non-Commercial Use Only: You may NOT use the Software, or any derivative
-   work based upon the Software, for commercial purposes, including but not
-   limited to selling the Software, bundling it into a paid product or service,
-   or offering commercial preset-conversion services, without prior written
-   permission from the copyright holder.
+1. Non-Commercial Use Only: You may NOT use the Software, any derivative work
+   based upon the Software (including ports to other programming languages), or
+   pre-compiled LUT/.YF4 preset packs generated with the Software for commercial
+   purposes—including selling the Software or derivative works, bundling them
+   into a paid product, service, or app, offering commercial preset-conversion
+   services, or placing them behind paywalls or commercial donation walls—
+   without prior written permission from the copyright holder.
+   (Clarification: Individual photographers and videographers may freely use
+   the Software to generate camera profiles for their own personal or commercial
+   photography and video work; this restriction applies to commercializing the
+   Software, its derivatives, or converted preset packs, not to photos or videos
+   captured with a camera.)
 
-2. Attribution: The above copyright notice and this permission notice shall be
-   included in all copies or substantial portions of the Software.
+2. Prominent Attribution & No Misrepresentation: The above copyright notice,
+   this permission notice, and a clear link to the upstream repository
+   (https://github.com/Miku-Z/z30-direct-isp-tool) shall be included prominently
+   in all copies, substantial portions, ports, and derivative distributions of
+   the Software (including project READMEs, release notes, and application
+   About/Notice pages). Derivative works must clearly distinguish their own
+   changes from upstream code and must not represent upstream algorithms,
+   calibration data, or assets as original work or claim official endorsement.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,

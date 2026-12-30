@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MIT-NC
+# Copyright (c) 2026 Miku-Z (Mikuder) — MIT Non-Commercial License (see LICENSE)
 """Generate the two 1,024-byte Direct-ISP hardware calibration probe .YF4 files.
 
 B03.YF4 (CAL_CMAT_GAMMA): CMAT + linear RGB65 identity probe used to recover the

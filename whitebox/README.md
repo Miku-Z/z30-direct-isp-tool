@@ -7,7 +7,7 @@
 
 > **与仓库内黑盒管线的物理隔离**：本目录**不依赖** Nikon NX Studio（无需 `SaveProcess.exe`、无需 `Z30_HaldMaster_v2.NEF`）、**不 import** `z30_isp/` 中任何模块、**不改动** 黑盒入口与输出行为。黑盒管线保留在根目录，用于传统非灵活色彩基底（Standard / Vivid / Portrait 等）`.NP3` 或任意 `.cube` 输入。
 
-> **许可协议说明**：本 `whitebox/` 子目录沿用独立发布的 **MIT Non-Commercial License (MIT-NC)**（详见 [LICENSE](LICENSE)），仅限非商业用途；仓库根目录原有黑盒代码仍为 MIT 许可。
+> **许可协议说明**：本仓库（包括 `whitebox/` 与根目录 `z30_isp/`、`calibrate/`、`convert.py`）已统一采用 **MIT Non-Commercial License (MIT-NC)**（详见根目录 [../LICENSE](../LICENSE) 与 [LICENSE](LICENSE)），仅限非商业用途并要求显著署名。
 
 ---
 

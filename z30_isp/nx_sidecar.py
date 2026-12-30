@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MIT-NC
+# Copyright (c) 2026 Miku-Z (Mikuder) — MIT Non-Commercial License (see LICENSE)
 """NX Studio .nksc sidecar generation and headless SaveProcess.exe rendering."""
 import base64
 import os
